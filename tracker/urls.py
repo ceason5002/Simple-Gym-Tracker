@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views, nutrition_views as nv, suggestions_views as sv
+from . import views, nutrition_views as nv, suggestions_views as sv, assistant_views as av
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -18,6 +18,9 @@ urlpatterns = [
     path("suggestions/follow/", sv.follow_program, name="follow_program"),
     path("suggestions/start/", sv.start_workout, name="start_workout"),
     path("suggestions/api/videos/", sv.api_videos, name="suggestions_api_videos"),
+
+    # Coach chat
+    path("coach/api/ask/", av.api_ask, name="coach_api_ask"),
 
     # NutrientAI
     path("nutrition/", nv.nutrition_dashboard, name="nutrition"),

@@ -1,0 +1,73 @@
+/* Floating coach chat (bottom-right) */
+.coach{position:fixed; right:22px; bottom:22px; z-index:60; font-family:inherit}
+
+.coach-fab{
+  all:unset; box-sizing:border-box; cursor:pointer; display:grid; place-items:center;
+  width:52px; height:52px; border-radius:50%;
+  background:var(--accent); color:var(--text);
+  box-shadow:0 8px 24px -6px color-mix(in srgb, var(--accent) 70%, transparent), 0 2px 6px rgba(0,0,0,.35);
+  border:1px solid color-mix(in srgb, var(--text) 18%, transparent);
+  transition:transform .25s var(--ease), box-shadow .25s;
+}
+.coach-fab::after{display:none}
+.coach-fab:hover{transform:translateY(-2px) scale(1.04)}
+.coach-fab:focus-visible{outline:2px solid var(--text); outline-offset:3px}
+.coach-fab .i-close{display:none}
+.coach.is-open .coach-fab .i-open{display:none}
+.coach.is-open .coach-fab .i-close{display:block}
+
+.coach-panel{
+  position:absolute; right:0; bottom:66px; width:360px; height:min(520px, calc(100vh - 120px));
+  display:flex; flex-direction:column; overflow:hidden;
+  background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:var(--radius);
+  box-shadow:0 24px 60px -12px rgba(0,0,0,.55);
+  transform-origin:bottom right; animation:coach-in .25s var(--ease);
+}
+.coach-panel[hidden]{display:none}
+@keyframes coach-in{from{opacity:0; transform:translateY(8px) scale(.97)}}
+
+.coach-head{display:flex; align-items:center; gap:10px; padding:12px 14px; border-bottom:1px solid var(--border)}
+.coach-avatar{display:grid; place-items:center; width:30px; height:30px; border-radius:50%; background:var(--accent); color:var(--text); flex:none}
+.coach-title{display:flex; flex-direction:column; line-height:1.25; min-width:0}
+.coach-title strong{font-size:14px}
+.coach-title span{font-size:12px; color:var(--muted)}
+.coach-x{all:unset; cursor:pointer; margin-left:auto; font-size:22px; line-height:1; color:var(--muted); padding:2px 6px; border-radius:8px}
+.coach-x::after{display:none}
+.coach-x:hover{color:var(--text)}
+
+.coach-log{flex:1; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:10px}
+.coach-msg{max-width:86%; padding:9px 12px; border-radius:14px; font-size:14px; line-height:1.45; overflow-wrap:anywhere}
+.coach-msg.bot{align-self:flex-start; background:var(--input-bg); border:1px solid var(--border); border-bottom-left-radius:4px}
+.coach-msg.me{align-self:flex-end; background:var(--accent); color:var(--text); border-bottom-right-radius:4px}
+.coach-msg.err{border-color:color-mix(in srgb, #e5484d 60%, var(--border))}
+.coach-msg ul{margin:6px 0 0; padding-left:18px}
+.coach-msg p{margin:0 0 6px}
+.coach-msg p:last-child{margin:0}
+.coach-src{margin-top:6px; font-size:11px; color:var(--muted)}
+.coach-dots span{display:inline-block; width:6px; height:6px; margin-right:3px; border-radius:50%; background:var(--muted); animation:coach-dot 1s infinite}
+.coach-dots span:nth-child(2){animation-delay:.15s}
+.coach-dots span:nth-child(3){animation-delay:.3s}
+@keyframes coach-dot{50%{opacity:.25; transform:translateY(-2px)}}
+
+.coach-chips{display:flex; flex-wrap:wrap; gap:6px}
+.coach-chips button{
+  all:unset; cursor:pointer; font-size:12px; padding:6px 10px; border-radius:999px;
+  border:1px solid var(--border); color:var(--muted); background:transparent;
+}
+.coach-chips button::after{display:none}
+.coach-chips button:hover{color:var(--text); border-color:var(--accent)}
+
+.coach-form{display:flex; gap:8px; padding:10px; border-top:1px solid var(--border)}
+.coach-form input{flex:1; min-width:0; margin:0 !important}
+.coach-form button{
+  all:unset; cursor:pointer; display:grid; place-items:center; width:40px; border-radius:12px;
+  background:var(--accent); color:var(--text);
+}
+.coach-form button::after{display:none}
+.coach-form button:disabled{opacity:.5; cursor:default}
+
+@media (max-width:520px){
+  .coach{right:14px; bottom:14px}
+  .coach-panel{position:fixed; left:10px; right:10px; bottom:78px; width:auto; height:min(70vh, calc(100vh - 100px))}
+}
+@media (prefers-reduced-motion:reduce){.coach-panel{animation:none} .coach-dots span{animation:none}}

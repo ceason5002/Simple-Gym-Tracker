@@ -49,6 +49,8 @@
   {% block content %}{% endblock %}
 </div>
 
+{% if user.is_authenticated %}{% include "_coach_chat.html" %}{% endif %}
+
 <script>
   // Cursor-following spotlight on cards
   document.addEventListener("pointermove", function (e) {
