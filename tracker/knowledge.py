@@ -36,6 +36,24 @@ def _split_long(body):
     return pieces
 
 
+def _unwrap(body):
+    """Join hard-wrapped lines inside a paragraph; keep "- " bullets on their own lines."""
+    out = []
+    for para in re.split(r"\n\s*\n", body):
+        lines = []
+        for line in para.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            if lines and not line.startswith("- "):
+                lines[-1] += " " + line
+            else:
+                lines.append(line)
+        if lines:
+            out.append("\n".join(lines))
+    return "\n\n".join(out)
+
+
 def parse(text, source):
     """Returns a list of {source, position, title, heading, content, draft}."""
     lines = text.splitlines()
@@ -57,7 +75,7 @@ def parse(text, source):
     for heading, body in sections:
         if heading.lower() in SKIP_HEADINGS or not body.strip():
             continue
-        for piece in _split_long(body.strip()):
+        for piece in _split_long(_unwrap(body)):
             chunks.append({"source": source, "position": len(chunks), "title": title[:200],
                            "heading": heading[:200], "content": piece, "draft": draft})
     return chunks

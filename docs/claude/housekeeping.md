@@ -41,7 +41,8 @@ tracker/
   evidence.py        STUDIES + EXERCISE_EVIDENCE (verified research citations)
   suggestions_views.py  Suggested workouts pages + API
   assistant.py       coach chat: knowledge passages, BM25 search, Groq call with the tool loop
-  assistant_views.py coach chat JSON endpoint (POST /coach/api/ask/), rate limit
+  assistant_views.py coach chat JSON endpoint (POST /coach/api/ask/), open to guests; hourly limits per
+                     user, per guest IP, per guest session and for all guests together
   coach_tools.py     tools the coach can call: schemas, argument checks, guest/user allowlist
   knowledge.py       splits docs/coach_knowledge/*.md into passages and syncs KnowledgeChunk rows
   management/commands/ingest_knowledge.py   runs knowledge.load_dir() + sync()
@@ -90,6 +91,7 @@ python manage.py makemigrations tracker
 python manage.py migrate
 python manage.py runserver
 python manage.py test tracker
+python manage.py createcachetable   # once per database (rate limits use the database cache)
 python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on deploy
 ```
 
@@ -99,7 +101,8 @@ python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on d
   (`nutrition.py`, `coach.py`) and their own views module (`*_views.py`). Keep views thin.
 - **Every user-owned query filters by `request.user`.** Another user's object returns 404, not 403.
   There is a test for this pattern; copy it for new models.
-- **Pages** use `@login_required` unless they are deliberately public (home, login, signup).
+- **Pages** use `@login_required` unless they are deliberately public (home, login, signup, and the
+  coach chat endpoint, which limits guests to the shared tools and tighter rate limits).
 - **JSON endpoints** return `{"error": "..."}` with a 4xx status on failure. See the
   json-api-endpoint playbook.
 - **Validate on the server** with explicit ranges and max lengths, even when the front end validates too.
@@ -153,7 +156,8 @@ Keep this list current. Remove items when resolved.
   been called from the server yet.
 - All coach knowledge docs are DRAFT. Draft passages are only retrieved when `DJANGO_DEBUG=1`, so on
   the live site the coach uses only app data and `evidence.py` studies until Chris reviews the docs.
-- The coach rate limit uses Django's default in-memory cache, so it resets on every Reload.
+- Guest rate limits read the visitor IP from `X-Real-IP` (set by PythonAnywhere's front end), falling
+  back to `REMOTE_ADDR`. Confirm on the live site that this header carries the real visitor address.
 - `psycopg2-binary` is in requirements but the app uses SQLite.
 - Vitality logo files (`vitality_logo.png`, `vitality_wordmark.png`) are not in the repo yet. The nav
   still uses the inline dumbbell SVG and there is no favicon. See `playbooks/rename-to-vitality.md` Phase 2.

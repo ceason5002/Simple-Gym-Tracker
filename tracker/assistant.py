@@ -223,11 +223,13 @@ def retrieve(question, k=TOP_K):
 # Answering
 # ---------------------------------------------------------------------------
 
-def _clean_history(history):
+def _clean_history(history, guest=False):
+    """Keep only well-formed user/assistant turns, capped in count and length (tighter for guests)."""
+    turns, size = (4, 600) if guest else (6, 1500)
     out = []
-    for m in (history or [])[-6:]:
+    for m in (history if isinstance(history, list) else [])[-turns:]:
         if isinstance(m, dict) and m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str):
-            out.append({"role": m["role"], "content": m["content"][:1500]})
+            out.append({"role": m["role"], "content": m["content"][:size]})
     return out
 
 
@@ -248,7 +250,8 @@ def ask(user, question, history=None):
 
     from openai import OpenAI
     client = OpenAI(base_url=GROQ_BASE_URL, api_key=settings.GROQ_API_KEY, timeout=30)
-    msgs = [{"role": "system", "content": SYSTEM}, *_clean_history(history),
+    guest = not getattr(user, "is_authenticated", False)
+    msgs = [{"role": "system", "content": SYSTEM}, *_clean_history(history, guest),
             {"role": "user", "content": f"Context:\n{context}\n\nQuestion: {question}"}]
     answer, used = _complete(client, msgs, user)
     return {"answer": answer, "sources": sources[:4], "tools": used}

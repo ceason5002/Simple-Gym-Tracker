@@ -6,10 +6,12 @@
   const panel = root.querySelector(".coach-panel");
   const log = root.querySelector(".coach-log");
   const form = root.querySelector(".coach-form");
-  const input = form.querySelector("input");
+  const input = form.querySelector('input[name="q"]');
   const send = form.querySelector("button");
   const history = [];
-  const csrf = () => decodeURIComponent((document.cookie.match(/(?:^|; )csrftoken=([^;]+)/) || [])[1] || "");
+  const tokenInput = form.querySelector('input[name="csrfmiddlewaretoken"]');
+  const csrf = () => decodeURIComponent((document.cookie.match(/(?:^|; )csrftoken=([^;]+)/) || [])[1] || "")
+    || (tokenInput ? tokenInput.value : "");
 
   function setOpen(open) {
     panel.hidden = !open;
@@ -62,7 +64,11 @@
         body: JSON.stringify({ question: q, history: history.slice(-6) }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.answer) throw new Error(data.error || "The coach couldn't answer right now.");
+      if (!res.ok || !data.answer) {
+        const err = new Error(data.error || "The coach couldn't answer right now.");
+        err.signup = data.signup_url;
+        throw err;
+      }
       let html = render(data.answer);
       if (data.sources && data.sources.length) {
         html += '<div class="coach-src">Based on: ' + data.sources.map((s) => render(s).replace(/<\/?p>/g, "")).join(" · ") + "</div>";
@@ -72,6 +78,12 @@
     } catch (err) {
       wait.classList.add("err");
       wait.textContent = err.message;
+      if (err.signup && err.signup.startsWith("/")) {
+        const a = document.createElement("a");
+        a.href = err.signup;
+        a.textContent = " Create a free account";
+        wait.appendChild(a);
+      }
     } finally {
       send.disabled = input.disabled = false;
       input.focus();

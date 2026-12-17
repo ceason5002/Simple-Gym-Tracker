@@ -589,3 +589,90 @@ class RetrievalTests(TestCase):
         r = assistant.ask(None, "how long should I sleep for recovery")
         self.assertIn("GROQ_API_KEY", r["answer"])
         self.assertTrue(r["sources"])
+
+
+@override_settings(GROQ_API_KEY="", STORAGES={"staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}})
+class PublicCoachTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.url = reverse("coach_api_ask")
+
+    def post(self, data, client=None, **extra):
+        return (client or self.client).post(self.url, json.dumps(data), content_type="application/json", **extra)
+
+    def test_home_shows_chat_to_guests_with_csrf(self):
+        r = self.client.get(reverse("home"))
+        self.assertContains(r, 'class="coach"')
+        self.assertContains(r, "csrfmiddlewaretoken")
+        self.assertContains(r, "Guests get 10 questions an hour")
+
+    def test_guest_can_ask(self):
+        r = self.post({"question": "how do I break a plateau"})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("answer", r.json())
+
+    def test_csrf_enforced(self):
+        from django.test import Client
+        r = self.post({"question": "hi"}, client=Client(enforce_csrf_checks=True))
+        self.assertEqual(r.status_code, 403)
+
+    def test_bad_input(self):
+        self.assertEqual(self.post({"question": ""}).status_code, 400)
+        self.assertEqual(self.post(["not", "an", "object"]).status_code, 400)
+        self.assertEqual(self.post({"question": "x" * 301}).status_code, 400)
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+
+    def test_guest_limit_per_session_returns_signup(self):
+        from . import assistant_views as av
+        for i in range(av.GUEST_PER_HOUR_SESSION):
+            self.assertEqual(self.post({"question": "squat"}, REMOTE_ADDR=f"10.0.0.{i}").status_code, 200)
+        r = self.post({"question": "squat"}, REMOTE_ADDR="10.0.1.1")
+        self.assertEqual(r.status_code, 429)
+        self.assertEqual(r.json()["signup_url"], reverse("signup"))
+
+    def test_guest_limit_per_ip_across_sessions(self):
+        from django.test import Client
+        from . import assistant_views as av
+        for _ in range(av.GUEST_PER_HOUR_IP):
+            self.assertEqual(self.post({"question": "squat"}, client=Client(), HTTP_X_REAL_IP="1.2.3.4").status_code, 200)
+        self.assertEqual(self.post({"question": "squat"}, client=Client(), HTTP_X_REAL_IP="1.2.3.4").status_code, 429)
+        self.assertEqual(self.post({"question": "squat"}, client=Client(), HTTP_X_REAL_IP="5.6.7.8").status_code, 200)
+
+    def test_site_wide_guest_cap(self):
+        from django.test import Client
+        from . import assistant_views as av
+        with mock.patch.object(av, "GUEST_PER_HOUR_SITE", 2):
+            for ip in ("1.1.1.1", "2.2.2.2"):
+                self.assertEqual(self.post({"question": "squat"}, client=Client(), HTTP_X_REAL_IP=ip).status_code, 200)
+            self.assertEqual(self.post({"question": "squat"}, client=Client(), HTTP_X_REAL_IP="3.3.3.3").status_code, 429)
+
+    def test_logged_in_users_not_on_guest_limits(self):
+        from . import assistant_views as av
+        user = User.objects.create_user("pc", password="x")
+        self.client.force_login(user)
+        for _ in range(av.GUEST_PER_HOUR_IP + 2):
+            self.assertEqual(self.post({"question": "squat"}).status_code, 200)
+
+    @override_settings(GROQ_API_KEY="test-key")
+    def test_guest_gets_only_guest_tools_and_short_history(self):
+        from types import SimpleNamespace as NS
+        fake = mock.Mock()
+        fake.chat.completions.create.return_value = NS(choices=[NS(message=NS(content="ok", tool_calls=None))])
+        history = [{"role": "user", "content": "y" * 2000}] * 10
+        with mock.patch("openai.OpenAI", return_value=fake):
+            r = self.post({"question": "squat", "history": history})
+        self.assertEqual(r.status_code, 200)
+        kw = fake.chat.completions.create.call_args.kwargs
+        names = {t["function"]["name"] for t in kw["tools"]}
+        self.assertEqual(names, {"find_exercises", "exercise_details", "food_macros"})
+        past = [m for m in kw["messages"][1:-1]]
+        self.assertEqual(len(past), 4)
+        self.assertTrue(all(len(m["content"]) <= 600 for m in past))
+
+
+class KnowledgeUnwrapTests(TestCase):
+    def test_wrapped_lines_join_but_bullets_stay(self):
+        from . import knowledge
+        c = knowledge.parse("# T\n\n## H\n\nOne line\ncontinues here.\n\n- a\n- b\n", "t.md")[0]["content"]
+        self.assertEqual(c, "One line continues here.\n\n- a\n- b")

@@ -49,7 +49,7 @@
   {% block content %}{% endblock %}
 </div>
 
-{% if user.is_authenticated %}{% include "_coach_chat.html" %}{% endif %}
+{% block coach %}{% if user.is_authenticated %}{% include "_coach_chat.html" %}{% endif %}{% endblock %}
 
 <script>
   // Cursor-following spotlight on cards

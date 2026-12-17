@@ -6,11 +6,11 @@
       <span class="coach-avatar" aria-hidden="true">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4.5 8h7" stroke="currentColor" stroke-width="1.6"/><rect x="1" y="4" width="3.5" height="8" rx="1" fill="currentColor"/><rect x="11.5" y="4" width="3.5" height="8" rx="1" fill="currentColor"/></svg>
       </span>
-      <div class="coach-title"><strong>Coach</strong><span>Answers from your lifts and the app's research</span></div>
+      <div class="coach-title"><strong>Vitality coach</strong><span>{% if user.is_authenticated %}Answers from your lifts and the app's research{% else %}Answers from Vitality's exercise library and research{% endif %}</span></div>
       <button type="button" class="coach-x" aria-label="Close chat">&times;</button>
     </header>
     <div class="coach-log" aria-live="polite">
-      <div class="coach-msg bot">Hi! Ask me about exercises, programs, plateaus or nutrition.</div>
+      <div class="coach-msg bot">Hi! Ask me about exercises, programs, plateaus or nutrition.{% if not user.is_authenticated %} Guests get 10 questions an hour. <a href="{% url 'signup' %}">Sign up</a> to ask about your own lifts.{% endif %}</div>
       <div class="coach-chips">
         <button type="button">How do I break a plateau?</button>
         <button type="button">Best exercises for upper chest?</button>
@@ -18,7 +18,8 @@
       </div>
     </div>
     <form class="coach-form" autocomplete="off">
-      <input type="text" name="q" maxlength="500" placeholder="Ask the coach…" aria-label="Your question">
+      {% csrf_token %}
+      <input type="text" name="q" maxlength="{% if user.is_authenticated %}500{% else %}300{% endif %}" placeholder="Ask the coach…" aria-label="Your question">
       <button type="submit" aria-label="Send">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12l16-8-6 16-2.5-6.5L4 12z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
       </button>

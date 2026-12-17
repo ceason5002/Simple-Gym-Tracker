@@ -71,3 +71,4 @@
   .coach-panel{position:fixed; left:10px; right:10px; bottom:78px; width:auto; height:min(70vh, calc(100vh - 100px))}
 }
 @media (prefers-reduced-motion:reduce){.coach-panel{animation:none} .coach-dots span{animation:none}}
+.coach-msg a{color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:2px}
