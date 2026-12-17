@@ -147,4 +147,5 @@ Keep this list current. Remove items when resolved.
 - `api.groq.com` has not been checked against PythonAnywhere's free-plan allowlist (USDA,
   Open Food Facts and the YouTube API were confirmed reachable).
 - `psycopg2-binary` is in requirements but the app uses SQLite.
-- Rename to Vitality is pending until `rename-to-vitality.md` has been run. Remove this line after.
+- Vitality logo files (`vitality_logo.png`, `vitality_wordmark.png`) are not in the repo yet. The nav
+  still uses the inline dumbbell SVG and there is no favicon. See `playbooks/rename-to-vitality.md` Phase 2.

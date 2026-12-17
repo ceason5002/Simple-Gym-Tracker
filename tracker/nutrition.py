@@ -83,7 +83,7 @@ def compute_targets(p) -> Targets:
 # Lookups
 # ---------------------------------------------------------------------------
 
-USER_AGENT = "SimpleGymTracker/1.0 (nutrition lookup)"
+USER_AGENT = "Vitality/1.0 (nutrition lookup)"
 TIMEOUT = httpx.Timeout(8.0, connect=4.0)
 
 
