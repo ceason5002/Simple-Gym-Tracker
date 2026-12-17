@@ -384,3 +384,123 @@ class SuggestionViewTests(TestCase):
         other = User.objects.create_user("o", password="x")
         self.client.force_login(other)
         self.assertEqual(self.client.get(reverse("workout_detail", args=[w.id])).status_code, 404)
+
+
+class CoachToolTests(TestCase):
+    def setUp(self):
+        from .models import Exercise, LiftEntry, Workout
+        self.user = User.objects.create_user("ct", password="x")
+        self.other = User.objects.create_user("ct2", password="x")
+        for user, weight in ((self.user, 135), (self.other, 315)):
+            w = Workout.objects.create(user=user, name="Push")
+            ex = Exercise.objects.create(user=user, name="Bench Press")
+            LiftEntry.objects.create(user=user, workout=w, exercise=ex, weight=weight, reps=8, sets=3)
+
+    def run_tool(self, name, args, user=None):
+        from . import coach_tools
+        return coach_tools.run(name, json.dumps(args), user)
+
+    def test_find_exercises_by_alias_and_equipment(self):
+        r = self.run_tool("find_exercises", {"muscle": "pecs", "equipment": "dumbbell"})
+        self.assertEqual(r["muscle"], "Chest")
+        self.assertTrue(r["exercises"])
+        self.assertTrue(all(e["equipment"] == "dumbbell" for e in r["exercises"]))
+
+    def test_find_exercises_caps_limit_and_rejects_bad_input(self):
+        self.assertLessEqual(len(self.run_tool("find_exercises", {"muscle": "chest", "limit": 500})["exercises"]), 12)
+        self.assertIn("error", self.run_tool("find_exercises", {"muscle": "elbows"}))
+        self.assertIn("error", self.run_tool("find_exercises", {"muscle": "chest", "limit": "lots"}))
+        self.assertIn("error", self.run_tool("find_exercises", {}))
+
+    def test_exercise_details(self):
+        r = self.run_tool("exercise_details", {"name": "incline bench"})
+        self.assertTrue(r["found"])
+        self.assertEqual(r["primary_muscle"], "Chest")
+        self.assertIn("research", r)
+        self.assertFalse(self.run_tool("exercise_details", {"name": "zzz unknown move"})["found"])
+        self.assertIn("error", self.run_tool("exercise_details", {"name": "x" * 200}))
+
+    def test_food_macros_handles_service_errors(self):
+        with mock.patch("tracker.nutrition.search_usda", side_effect=nutrition.FoodLookupError("down")):
+            self.assertIn("error", self.run_tool("food_macros", {"query": "rice"}))
+        foods = [{"name": "Rice", "brand": "", "serving_desc": "100 g", "calories": 130, "protein": 2.7,
+                  "carbs": 28, "fat": 0.3, "barcode": "", "source": "usda", "source_id": "1"}]
+        with mock.patch("tracker.nutrition.search_usda", return_value=foods):
+            r = self.run_tool("food_macros", {"query": "rice"})
+        self.assertEqual(r["foods"][0]["calories"], 130)
+        self.assertNotIn("source_id", r["foods"][0])
+
+    def test_user_tools_refused_for_guests(self):
+        from django.contrib.auth.models import AnonymousUser
+        from . import coach_tools
+        for user in (None, AnonymousUser()):
+            self.assertEqual(coach_tools.allowed_tools(user), coach_tools.GUEST_TOOLS)
+            self.assertIn("error", self.run_tool("my_recent_lifts", {}, user))
+            self.assertIn("error", self.run_tool("my_next_workout", {}, user))
+        names = [s["function"]["name"] for s in coach_tools.specs(None)]
+        self.assertNotIn("my_recent_lifts", names)
+
+    def test_my_recent_lifts_only_sees_own_lifts(self):
+        r = self.run_tool("my_recent_lifts", {"exercise": "bench"}, self.user)
+        self.assertEqual([l["weight_lb"] for l in r["lifts"]], [135.0])
+        self.assertIn("tip", r)
+
+    def test_my_next_workout(self):
+        r = self.run_tool("my_next_workout", {}, self.user)
+        self.assertEqual(r["program"], "Push / Pull / Legs")
+        self.assertTrue(r["exercises"])
+
+    def test_unknown_tool_and_bad_json(self):
+        from . import coach_tools
+        self.assertIn("error", coach_tools.run("delete_everything", "{}", self.user))
+        self.assertIn("error", coach_tools.run("find_exercises", "not json", self.user))
+        self.assertIn("error", coach_tools.run("find_exercises", "[1, 2]", self.user))
+
+
+class CoachLoopTests(TestCase):
+    """The tool loop with a fake Groq client: no network."""
+
+    def fake_client(self, *replies):
+        from types import SimpleNamespace as NS
+        client = mock.Mock()
+        client.chat.completions.create.side_effect = [NS(choices=[NS(message=m)]) for m in replies]
+        return client
+
+    def call(self, name, args, cid="c1"):
+        from types import SimpleNamespace as NS
+        return NS(id=cid, function=NS(name=name, arguments=json.dumps(args)))
+
+    def msg(self, content=None, calls=None):
+        from types import SimpleNamespace as NS
+        return NS(content=content, tool_calls=calls)
+
+    def test_tool_result_goes_back_to_model(self):
+        from . import assistant
+        client = self.fake_client(self.msg(calls=[self.call("exercise_details", {"name": "squat"})]),
+                                  self.msg("Squats train your quads."))
+        answer, used = assistant._complete(client, [{"role": "user", "content": "q"}], None)
+        self.assertEqual(answer, "Squats train your quads.")
+        self.assertEqual(used, ["exercise_details"])
+        sent = client.chat.completions.create.call_args_list[1].kwargs["messages"]
+        self.assertEqual(sent[-1]["role"], "tool")
+        self.assertIn("Quads", sent[-1]["content"])
+
+    def test_guest_crafted_user_tool_call_is_refused(self):
+        from . import assistant
+        client = self.fake_client(self.msg(calls=[self.call("my_recent_lifts", {})]), self.msg("ok"))
+        assistant._complete(client, [{"role": "user", "content": "q"}], None)
+        first = client.chat.completions.create.call_args_list[0].kwargs
+        self.assertNotIn("my_recent_lifts", [t["function"]["name"] for t in first["tools"]])
+        sent = client.chat.completions.create.call_args_list[1].kwargs["messages"]
+        self.assertIn("signed-in", sent[-1]["content"])
+
+    def test_stops_after_max_rounds(self):
+        from . import assistant, coach_tools
+        looping = [self.msg(calls=[self.call("find_exercises", {"muscle": "back"}, f"c{i}")])
+                   for i in range(coach_tools.MAX_ROUNDS)]
+        client = self.fake_client(*looping, self.msg("Done."))
+        answer, used = assistant._complete(client, [{"role": "user", "content": "q"}], None)
+        self.assertEqual(answer, "Done.")
+        self.assertEqual(len(used), coach_tools.MAX_ROUNDS)
+        last = client.chat.completions.create.call_args_list[-1].kwargs
+        self.assertEqual(last["tool_choice"], "none")

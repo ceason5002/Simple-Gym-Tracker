@@ -4,6 +4,7 @@ The knowledge base is built from the exercise library, the research studies, the
 nutrition formulas, plus the signed-in user's recent lifts. A small BM25 keyword index picks the passages
 for each question, and Groq (OpenAI-compatible API) writes the answer from those passages only.
 """
+import json
 import logging
 import math
 import re
@@ -12,7 +13,7 @@ from functools import lru_cache
 
 from django.conf import settings
 
-from . import coach, evidence, nutrition
+from . import coach, coach_tools, evidence, nutrition
 from .workout_library import EXERCISES, GROUPS, PROGRAMS, alternatives
 
 log = logging.getLogger(__name__)
@@ -22,9 +23,11 @@ DEFAULT_MODEL = "openai/gpt-oss-120b"
 MAX_QUESTION = 500
 TOP_K = 6
 
-SYSTEM = """You are the coach in Simple Gym Tracker, a progressive-overload lifting and nutrition app.
-Answer using ONLY the context passages. If they don't cover the question, say so briefly and suggest what the
-user could ask instead. Keep answers short: two to five sentences, or a short bulleted list. Use plain text with
+SYSTEM = """You are the Vitality coach, the assistant in Vitality, a progressive-overload lifting and nutrition app.
+Answer using ONLY the context passages and the results of the tools you call. Use a tool when the question needs
+exact facts: an exercise's muscles, exercises for a muscle, food macros, or the user's own lifts and next workout.
+Never invent numbers, studies or foods. If neither the passages nor the tools cover the question, say so briefly and
+suggest what the user could ask instead. Keep answers short: two to five sentences, or a short bulleted list. Use plain text with
 at most **bold** and "- " bullets. No tables, no headings, no citation markers.
 You are not a doctor: for pain, injury or medical conditions, tell the user to see a professional."""
 
@@ -122,17 +125,12 @@ def library_docs():
 
 
 def user_docs(user):
-    from .models import LiftEntry, NutritionProfile
+    # Lifts and next workout come from the my_recent_lifts / my_next_workout tools, only when asked.
+    if not getattr(user, "is_authenticated", False):
+        return []
+    from .models import NutritionProfile
 
     docs = []
-    entries = LiftEntry.objects.filter(user=user).select_related("exercise")[:60]
-    if entries:
-        lines = "; ".join(f"{e.logged_at:%Y-%m-%d} {e.exercise.name} {float(e.weight):g} lb x {e.reps} reps x {e.sets} sets"
-                          for e in entries)
-        docs.append(_doc("Your recent lifts", f"Most recent first: {lines}."))
-        tips = [t for t in (coach.tip_for(h) for h in coach.build_history(list(entries)).values()) if t]
-        if tips:
-            docs.append(_doc("Your progression tips", " ".join(f'{t["title"]}: {t["detail"]}' for t in tips)))
     prog = PROGRAMS.get(getattr(getattr(user, "profile", None), "active_program", ""), None)
     facts = [f"Active program: {prog['name']}."] if prog else []
     np = NutritionProfile.objects.filter(user=user).first()
@@ -218,6 +216,30 @@ def ask(user, question, history=None):
     client = OpenAI(base_url=GROQ_BASE_URL, api_key=settings.GROQ_API_KEY, timeout=30)
     msgs = [{"role": "system", "content": SYSTEM}, *_clean_history(history),
             {"role": "user", "content": f"Context:\n{context}\n\nQuestion: {question}"}]
-    resp = client.chat.completions.create(model=getattr(settings, "GROQ_MODEL", DEFAULT_MODEL),
-                                          messages=msgs, temperature=0.2, max_tokens=600)
-    return {"answer": (resp.choices[0].message.content or "").strip(), "sources": sources[:4]}
+    answer, used = _complete(client, msgs, user)
+    return {"answer": answer, "sources": sources[:4], "tools": used}
+
+
+def _complete(client, msgs, user):
+    """Chat with tool calling: up to MAX_ROUNDS rounds of tool calls, then a final answer without tools."""
+    model = getattr(settings, "GROQ_MODEL", DEFAULT_MODEL)
+    tools = coach_tools.specs(user)
+    used = []
+    for round_no in range(coach_tools.MAX_ROUNDS + 1):
+        final = round_no == coach_tools.MAX_ROUNDS
+        kwargs = {"tool_choice": "none"} if final else {}
+        resp = client.chat.completions.create(model=model, messages=msgs, tools=tools, temperature=0.2,
+                                              max_tokens=600, **kwargs)
+        msg = resp.choices[0].message
+        calls = [] if final else list(msg.tool_calls or [])
+        if not calls:
+            return (msg.content or "").strip(), used
+        msgs.append({"role": "assistant", "content": msg.content or "",
+                     "tool_calls": [{"id": c.id, "type": "function",
+                                     "function": {"name": c.function.name, "arguments": c.function.arguments}}
+                                    for c in calls]})
+        for c in calls:
+            result = coach_tools.run(c.function.name, c.function.arguments, user)
+            used.append(c.function.name)
+            msgs.append({"role": "tool", "tool_call_id": c.id, "content": json.dumps(result, default=str)[:6000]})
+    return "", used

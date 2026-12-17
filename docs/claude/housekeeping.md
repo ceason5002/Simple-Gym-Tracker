@@ -7,8 +7,8 @@ out of date with the code, trust the code, tell Chris, and update this file in t
 
 Vitality (formerly "Simple Gym Tracker"): a Django web app for logging lifts, getting suggested workouts backed by
 published research, and tracking food, macros, and water (the "NutrientAI" section). An AI coach
-chatbox using Groq's free tier is planned; a first version exists on branch
-`claude/project-thread-nqag38` (commit `e53c962`) but is not on `main`.
+chatbox (the "Vitality coach") uses Groq's free tier with BM25 retrieval and tool calling. It is on the
+`vitality` branch, not on `main` yet.
 
 Naming: the user-facing name is **Vitality**. The repo, the server folder (`Simple-Gym-Tracker`),
 and the Django names (`config`, `tracker`) keep their old names on purpose. Don't rename them
@@ -18,8 +18,7 @@ unless Chris asks (see `playbooks/rename-to-vitality.md`).
 
 - Python 3.10+ (Django 5.2 needs it), Django 5.2.8
 - SQLite (`db.sqlite3`, git-ignored). No Postgres features (no pgvector, no ArrayField).
-- `httpx` for outbound HTTP. The `openai` SDK (pointed at Groq's OpenAI-compatible API) is in
-  requirements but only the unmerged chatbox branch uses it.
+- `httpx` for outbound HTTP. The `openai` SDK, pointed at Groq's OpenAI-compatible API, for the coach.
 - `whitenoise` for static files, `python-dotenv` for `.env`. `gunicorn` is for Render only;
   PythonAnywhere serves the app through its own WSGI file.
 - Plain HTML templates + vanilla JS + hand-written CSS. No front-end framework, no build step.
@@ -41,13 +40,16 @@ tracker/
   workout_library.py EXERCISES, GROUPS, PROGRAMS, alias matching
   evidence.py        STUDIES + EXERCISE_EVIDENCE (verified research citations)
   suggestions_views.py  Suggested workouts pages + API
+  assistant.py       coach chat: knowledge passages, BM25 search, Groq call with the tool loop
+  assistant_views.py coach chat JSON endpoint (POST /coach/api/ask/), rate limit
+  coach_tools.py     tools the coach can call: schemas, argument checks, guest/user allowlist
   context_processors.py theme_vars (injects theme CSS tokens)
   tests.py           all tests
   urls.py            every route
-templates/           base.html + page templates + partials (_exercise_row.html, _video_sheet.html)
+templates/           base.html + page templates + partials (_exercise_row.html, _video_sheet.html, _coach_chat.html)
   nutrition/         dashboard.html, settings.html
 static/              styles.css, per-feature css/js (nutrition.*, nutrition-settings.css,
-                     suggestions.*, theme.*, landing.css, dumbbell.js)
+                     suggestions.*, theme.*, coach.*, landing.css, dumbbell.js)
 DEPLOY_PYTHONANYWHERE.md   primary hosting guide
 build.sh             Render build script (secondary host; free tier wipes SQLite)
 ```
@@ -61,11 +63,11 @@ Update this map when you add a module, template folder, or static bundle.
 | `DJANGO_SECRET_KEY` | production | dev default; settings refuse to start with it when `DJANGO_DEBUG=0` |
 | `DJANGO_DEBUG` | all | defaults to `1` (debug on) |
 | `DJANGO_HSTS_SECONDS` | production | `3600` |
-| `GROQ_API_KEY` | AI coach chatbox | branch version returns the matching passages without an AI answer |
+| `GROQ_API_KEY` | AI coach chatbox | returns the top matching passages without an AI answer |
 | `USDA_API_KEY` | food search | falls back to `DEMO_KEY` (very low rate limit) |
 | `YOUTUBE_API_KEY` | "Watch how" videos | returns a YouTube search link instead of videos |
 
-The chatbox branch also reads an optional `GROQ_MODEL` setting (via `getattr`, with a default);
+The coach also reads an optional `GROQ_MODEL` setting (via `getattr`, with a default);
 it is not wired to an env var yet.
 
 Any new key: add it to `config/settings.py` with `os.getenv(..., "")`, give it a graceful fallback,
@@ -141,11 +143,11 @@ Keep this list current. Remove items when resolved.
 - `DEPLOY_PYTHONANYWHERE.md` says the app calls no outside services. It now calls USDA,
   Open Food Facts, YouTube, and Groq. Free PythonAnywhere accounts only reach allowlisted hosts,
   so each of these needs checking there.
-- The Groq chatbox is not on `main`. It lives on `origin/claude/project-thread-nqag38` (commit
-  `e53c962`: `tracker/assistant.py`, `tracker/assistant_views.py`, `templates/_coach_chat.html`,
-  `static/coach.css`, `static/coach.js`). It has no tests. Record its files in the project map once merged.
-- `api.groq.com` has not been checked against PythonAnywhere's free-plan allowlist (USDA,
-  Open Food Facts and the YouTube API were confirmed reachable).
+- The coach chat (from commit `e53c962` on `origin/claude/project-thread-nqag38`) is on the local
+  `vitality` branch only, being extended per `playbooks/rag-coach.md`. Not on `main` or the live site.
+- `api.groq.com` is on PythonAnywhere's published free-plan allowlist (checked 2026-12-17) but has not
+  been called from the server yet.
+- The coach rate limit uses Django's default in-memory cache, so it resets on every Reload.
 - `psycopg2-binary` is in requirements but the app uses SQLite.
 - Vitality logo files (`vitality_logo.png`, `vitality_wordmark.png`) are not in the repo yet. The nav
   still uses the inline dumbbell SVG and there is no favicon. See `playbooks/rename-to-vitality.md` Phase 2.
