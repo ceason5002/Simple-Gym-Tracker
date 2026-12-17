@@ -504,3 +504,88 @@ class CoachLoopTests(TestCase):
         self.assertEqual(len(used), coach_tools.MAX_ROUNDS)
         last = client.chat.completions.create.call_args_list[-1].kwargs
         self.assertEqual(last["tool_choice"], "none")
+
+
+class KnowledgeTests(TestCase):
+    DOC = """> DRAFT - not yet reviewed.
+
+# Sleep and you
+
+## Sleep
+
+Sleep matters for recovery. Most adults need rest.
+
+## Empty
+
+## Sources to verify
+
+- something
+"""
+
+    def test_parse_splits_by_heading_and_skips_sources(self):
+        from . import knowledge
+        chunks = knowledge.parse(self.DOC, "sleep.md")
+        self.assertEqual([c["heading"] for c in chunks], ["Sleep"])
+        self.assertTrue(chunks[0]["draft"])
+        self.assertEqual(chunks[0]["title"], "Sleep and you")
+
+    def test_long_section_is_split_with_overlap(self):
+        from . import knowledge
+        paras = [f"Paragraph {i} " + "word " * 150 for i in range(4)]
+        chunks = knowledge.parse("# T\n\n## Long\n\n" + "\n\n".join(paras), "t.md")
+        self.assertGreater(len(chunks), 1)
+        self.assertTrue(all(len(c["content"].split()) <= knowledge.MAX_WORDS + 160 for c in chunks))
+        self.assertIn(chunks[0]["content"].split("\n\n")[-1][:12], chunks[1]["content"])
+
+    def test_sync_is_idempotent_and_removes_stale(self):
+        from . import knowledge
+        from .models import KnowledgeChunk
+        chunks = knowledge.parse(self.DOC, "sleep.md")
+        self.assertEqual(knowledge.sync(chunks)["created"], 1)
+        again = knowledge.sync(chunks)
+        self.assertEqual((again["created"], again["updated"], again["deleted"]), (0, 0, 0))
+        changed = [{**chunks[0], "content": "New text about sleep."}]
+        self.assertEqual(knowledge.sync(changed)["updated"], 1)
+        self.assertEqual(knowledge.sync([])["deleted"], 1)
+        self.assertFalse(KnowledgeChunk.objects.exists())
+
+    def test_repo_docs_parse(self):
+        from . import knowledge
+        chunks = knowledge.load_dir()
+        self.assertGreaterEqual(len({c["source"] for c in chunks}), 5)
+        self.assertFalse(any(c["heading"].lower() == "sources to verify" for c in chunks))
+
+
+class RetrievalTests(TestCase):
+    def setUp(self):
+        from . import knowledge
+        knowledge.sync(knowledge.parse(KnowledgeTests.DOC.replace("Most adults need rest.",
+                                                                  "Sleep deeply every night."), "sleep.md"))
+
+    def test_off_topic_question_gets_no_context(self):
+        from . import assistant
+        self.assertEqual(assistant.retrieve("what is the capital of France"), [])
+        self.assertEqual(assistant.retrieve("what time is it"), [])
+
+    def test_on_topic_question_finds_library_passage(self):
+        from . import assistant
+        titles = [d["title"] for d in assistant.retrieve("what to do when my bench is stuck")]
+        self.assertIn("What to do when a lift stalls (plateau, deload)", titles)
+
+    @override_settings(DEBUG=True)
+    def test_drafts_used_in_debug(self):
+        from . import assistant
+        hits = assistant.retrieve("sleep recovery night")
+        self.assertTrue(any(d.get("draft") for d in hits))
+
+    @override_settings(DEBUG=False)
+    def test_drafts_hidden_in_production(self):
+        from . import assistant
+        self.assertFalse(any(d.get("draft") for d in assistant.retrieve("sleep recovery night")))
+
+    @override_settings(GROQ_API_KEY="", DEBUG=True)
+    def test_no_key_fallback_returns_passages(self):
+        from . import assistant
+        r = assistant.ask(None, "how long should I sleep for recovery")
+        self.assertIn("GROQ_API_KEY", r["answer"])
+        self.assertTrue(r["sources"])

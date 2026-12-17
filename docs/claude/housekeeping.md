@@ -43,6 +43,8 @@ tracker/
   assistant.py       coach chat: knowledge passages, BM25 search, Groq call with the tool loop
   assistant_views.py coach chat JSON endpoint (POST /coach/api/ask/), rate limit
   coach_tools.py     tools the coach can call: schemas, argument checks, guest/user allowlist
+  knowledge.py       splits docs/coach_knowledge/*.md into passages and syncs KnowledgeChunk rows
+  management/commands/ingest_knowledge.py   runs knowledge.load_dir() + sync()
   context_processors.py theme_vars (injects theme CSS tokens)
   tests.py           all tests
   urls.py            every route
@@ -50,6 +52,7 @@ templates/           base.html + page templates + partials (_exercise_row.html, 
   nutrition/         dashboard.html, settings.html
 static/              styles.css, per-feature css/js (nutrition.*, nutrition-settings.css,
                      suggestions.*, theme.*, coach.*, landing.css, dumbbell.js)
+docs/coach_knowledge/  coach knowledge docs (markdown, split by "## " heading)
 DEPLOY_PYTHONANYWHERE.md   primary hosting guide
 build.sh             Render build script (secondary host; free tier wipes SQLite)
 ```
@@ -87,6 +90,7 @@ python manage.py makemigrations tracker
 python manage.py migrate
 python manage.py runserver
 python manage.py test tracker
+python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on deploy
 ```
 
 ## Conventions
@@ -147,6 +151,8 @@ Keep this list current. Remove items when resolved.
   `vitality` branch only, being extended per `playbooks/rag-coach.md`. Not on `main` or the live site.
 - `api.groq.com` is on PythonAnywhere's published free-plan allowlist (checked 2026-12-17) but has not
   been called from the server yet.
+- All coach knowledge docs are DRAFT. Draft passages are only retrieved when `DJANGO_DEBUG=1`, so on
+  the live site the coach uses only app data and `evidence.py` studies until Chris reviews the docs.
 - The coach rate limit uses Django's default in-memory cache, so it resets on every Reload.
 - `psycopg2-binary` is in requirements but the app uses SQLite.
 - Vitality logo files (`vitality_logo.png`, `vitality_wordmark.png`) are not in the repo yet. The nav

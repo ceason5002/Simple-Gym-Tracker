@@ -22,14 +22,22 @@ GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 DEFAULT_MODEL = "openai/gpt-oss-120b"
 MAX_QUESTION = 500
 TOP_K = 6
+MIN_SCORE = 2.0      # BM25 score below which a passage is treated as unrelated (see tests)
+REL_SCORE = 0.4      # also drop passages scoring under 40% of the best one (keeps the context on topic)
 
 SYSTEM = """You are the Vitality coach, the assistant in Vitality, a progressive-overload lifting and nutrition app.
-Answer using ONLY the context passages and the results of the tools you call. Use a tool when the question needs
-exact facts: an exercise's muscles, exercises for a muscle, food macros, or the user's own lifts and next workout.
-Never invent numbers, studies or foods. If neither the passages nor the tools cover the question, say so briefly and
-suggest what the user could ask instead. Keep answers short: two to five sentences, or a short bulleted list. Use plain text with
-at most **bold** and "- " bullets. No tables, no headings, no citation markers.
-You are not a doctor: for pain, injury or medical conditions, tell the user to see a professional."""
+How to answer:
+- Answer from tool results and the context passages first. Use a tool when the question needs exact facts: an
+  exercise's muscles, exercises for a muscle, food macros, or the user's own lifts and next workout.
+- Never invent numbers, studies, foods or links. Only mention a study if it appears in the passages or tool results.
+- Passages marked [unreviewed draft] are not yet checked: you may use their general advice, but say "generally" and
+  do not quote their numbers as research.
+- If the passages and tools don't cover the question, say you're not sure and suggest what the user could ask
+  instead. Politely decline questions unrelated to training, nutrition or this app.
+- Keep answers short: two to five sentences, or a short bulleted list. Plain text with at most **bold** and "- "
+  bullets. No tables, no headings, no citation markers.
+- This is general guidance, not medical advice. For pain, injury or a medical condition, tell the user to see a
+  professional."""
 
 
 # ---------------------------------------------------------------------------
@@ -147,7 +155,7 @@ def user_docs(user):
 # Retrieval (BM25, no downloads)
 # ---------------------------------------------------------------------------
 
-STOP = set("a an and are as at be by can do does for from how i if in is it its me my of on or should so "
+STOP = set("a an and are as at be by can do does for from how i if in is it its me my of on or should so much many need "
            "that the this to what when which with you your".split())
 SYNONYMS = {
     "pecs": "chest", "lats": "back", "delts": "shoulders", "abs": "core", "hammies": "hamstrings",
@@ -167,6 +175,11 @@ def tokens(text):
 
 
 def search(docs, query, k=TOP_K, k1=1.5, b=0.75):
+    return [d for _, d in scored_search(docs, query, k, k1, b)]
+
+
+def scored_search(docs, query, k=TOP_K, k1=1.5, b=0.75):
+    """BM25 over title + text. Returns [(score, doc)] best first, only docs that share a word with the query."""
     tfs = [Counter(tokens(d["title"] + " " + d["title"] + " " + d["text"])) for d in docs]
     lens = [sum(t.values()) for t in tfs]
     avg = sum(lens) / max(1, len(lens))
@@ -183,7 +196,27 @@ def search(docs, query, k=TOP_K, k1=1.5, b=0.75):
         if s > 0:
             scored.append((s, docs[i]))
     scored.sort(key=lambda x: x[0], reverse=True)
-    return [d for _, d in scored[:k]]
+    return scored[:k]
+
+
+def knowledge_docs():
+    """Passages from docs/coach_knowledge (via ingest_knowledge). DRAFT files are only used in DEBUG."""
+    from .models import KnowledgeChunk
+
+    qs = KnowledgeChunk.objects.all()
+    if not settings.DEBUG:
+        qs = qs.filter(draft=False)
+    return [{"title": f"{c.title}: {c.heading}", "text": c.content, "draft": c.draft} for c in qs]
+
+
+def retrieve(question, k=TOP_K):
+    """Best passages from the app data and the knowledge docs. Passages scoring under MIN_SCORE are dropped,
+    so an off-topic question gets no context at all instead of loosely related noise."""
+    hits = scored_search(list(library_docs()) + knowledge_docs(), question, k=k)
+    if not hits:
+        return []
+    floor = max(MIN_SCORE, hits[0][0] * REL_SCORE)
+    return [d for s, d in hits if s >= floor]
 
 
 # ---------------------------------------------------------------------------
@@ -201,13 +234,14 @@ def _clean_history(history):
 def ask(user, question, history=None):
     """Returns {"answer": str, "sources": [titles]}."""
     question = (question or "").strip()[:MAX_QUESTION]
-    mine = user_docs(user)
-    hits = mine + [d for d in search(list(library_docs()), question) if d not in mine]
-    sources = [d["title"] for d in hits if not d["title"].startswith("Your ")]
-    context = "\n\n".join(f"{d['title']}\n{d['text']}" for d in hits)
+    found = retrieve(question)
+    hits = user_docs(user) + found
+    sources = [d["title"] for d in found]
+    context = "\n\n".join(f"{d['title']}{' [unreviewed draft]' if d.get('draft') else ''}\n{d['text']}"
+                           for d in hits) or "(no matching passages)"
 
     if not settings.GROQ_API_KEY:
-        top = search(list(library_docs()), question, k=2)
+        top = found[:2]
         text = "\n\n".join(f"**{d['title']}**\n{d['text']}" for d in top) or "I couldn't find anything on that."
         return {"answer": text + "\n\n(The coach needs a GROQ_API_KEY in .env to write full answers.)",
                 "sources": [d["title"] for d in top]}

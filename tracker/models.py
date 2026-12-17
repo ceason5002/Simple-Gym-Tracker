@@ -156,3 +156,26 @@ class VideoCache(models.Model):
     query = models.CharField(max_length=120, unique=True)
     results = models.JSONField(default=list)
     fetched_at = models.DateTimeField(auto_now=True)
+
+
+class KnowledgeChunk(models.Model):
+    """One passage of a coach knowledge doc (docs/coach_knowledge/*.md), written by `manage.py ingest_knowledge`.
+
+    Retrieval is BM25 keyword search, so `embedding` stays empty for now. It is here so vector search can be
+    added later without another schema change.
+    """
+    source = models.CharField(max_length=120)          # file name, e.g. "training-splits.md"
+    position = models.PositiveSmallIntegerField()      # order within the file
+    title = models.CharField(max_length=200)           # doc title from the "# " line
+    heading = models.CharField(max_length=200)         # section from the "## " line
+    content = models.TextField()
+    draft = models.BooleanField(default=True)          # file still starts with a DRAFT line
+    embedding = models.JSONField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["source", "position"]
+        constraints = [models.UniqueConstraint(fields=["source", "position"], name="uniq_chunk_source_position")]
+
+    def __str__(self):
+        return f"{self.source} #{self.position}: {self.heading}"
