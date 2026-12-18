@@ -40,12 +40,30 @@ Optional but recommended for food search: get a free key at https://api.data.gov
 echo "USDA_API_KEY=paste-your-key-here" >> .env
 ```
 
+Optional keys for the other features (each feature still works in a reduced way without its key).
+Add them with the hidden-input form so the key isn't shown on screen or kept in the shell history:
+
+```bash
+read -rsp "Groq key: " k && echo "GROQ_API_KEY=$k" >> .env && unset k && echo
+read -rsp "YouTube key: " k && echo "YOUTUBE_API_KEY=$k" >> .env && unset k && echo
+```
+
+- `GROQ_API_KEY` (free at https://console.groq.com): the Vitality coach chat writes full answers.
+  Without it, the chat shows the best matching passages instead.
+- `YOUTUBE_API_KEY` (Google Cloud console, YouTube Data API v3): "Watch how" videos. Without it,
+  the button opens a YouTube search.
+
 Set up the database and static files:
 
 ```bash
 python manage.py migrate
+python manage.py createcachetable
+python manage.py ingest_knowledge
 python manage.py collectstatic --noinput
 ```
+
+`createcachetable` makes the table the coach's rate limits use. `ingest_knowledge` loads the coach
+knowledge docs from `docs/coach_knowledge/`.
 
 ## 3. Create the web app
 
@@ -91,15 +109,20 @@ source .venv/bin/activate
 git pull
 pip install -r requirements.txt
 python manage.py migrate
+python manage.py createcachetable
+python manage.py ingest_knowledge
 python manage.py collectstatic --noinput
 ```
 
-Then click **Reload** on the Web tab.
+Then click **Reload** on the Web tab. `createcachetable` and `ingest_knowledge` are safe to run every
+time; they only change what is new.
 
 ## Free-plan limits to know
 
 - Free sites must be renewed: log in at least once a month and click **Run until 1 month from
   today** on the Web tab, or the site is switched off. They email a reminder a week before.
-- Outbound internet access from free accounts is limited to an allowlist. This app does not
-  call any outside services, so it is not affected.
+- Outbound internet access from free accounts is limited to an allowlist. The app calls
+  `api.nal.usda.gov` (food search), `world.openfoodfacts.org` (barcodes), `www.googleapis.com`
+  (YouTube videos) and `api.groq.com` (coach chat). All four are on PythonAnywhere's published
+  allowlist; if one ever stops working, check https://www.pythonanywhere.com/whitelist/.
 - Disk space and CPU time are limited, which is plenty for this app.

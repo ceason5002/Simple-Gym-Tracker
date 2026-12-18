@@ -147,13 +147,16 @@ python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on d
 
 Keep this list current. Remove items when resolved.
 
-- `DEPLOY_PYTHONANYWHERE.md` says the app calls no outside services. It now calls USDA,
-  Open Food Facts, YouTube, and Groq. Free PythonAnywhere accounts only reach allowlisted hosts,
-  so each of these needs checking there.
-- The coach chat (from commit `e53c962` on `origin/claude/project-thread-nqag38`) is on the local
-  `vitality` branch only, being extended per `playbooks/rag-coach.md`. Not on `main` or the live site.
+- The coach chat and the Vitality rename are on the local `vitality` branch only (not pushed, not on
+  `main`, not live). Built from commit `e53c962` on `origin/claude/project-thread-nqag38`; that remote
+  branch can be deleted once `vitality` is merged.
+- The coach has only been tested with a fake Groq client. A real conversation still needs a
+  `GROQ_API_KEY` in `.env`; manual test questions are in the Phase 5 summary.
+- `check --deploy` warns about SECURE_SSL_REDIRECT and HSTS subdomains/preload. These are
+  intentional: PythonAnywhere's Force HTTPS does the redirect, and the site is a subdomain of
+  pythonanywhere.com.
 - `api.groq.com` is on PythonAnywhere's published free-plan allowlist (checked 2026-12-17) but has not
-  been called from the server yet.
+  been called from the server yet. Confirm after the first deploy of the coach.
 - All coach knowledge docs are DRAFT. Draft passages are only retrieved when `DJANGO_DEBUG=1`, so on
   the live site the coach uses only app data and `evidence.py` studies until Chris reviews the docs.
 - Guest rate limits read the visitor IP from `X-Real-IP` (set by PythonAnywhere's front end), falling

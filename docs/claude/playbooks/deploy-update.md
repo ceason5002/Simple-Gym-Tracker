@@ -20,6 +20,8 @@ source .venv/bin/activate
 git pull
 pip install -r requirements.txt
 python manage.py migrate
+python manage.py createcachetable
+python manage.py ingest_knowledge
 python manage.py collectstatic --noinput
 ```
 
