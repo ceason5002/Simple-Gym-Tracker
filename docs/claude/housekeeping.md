@@ -147,20 +147,15 @@ python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on d
 
 Keep this list current. Remove items when resolved.
 
-- The coach chat and the Vitality rename are on the local `vitality` branch only (not pushed, not on
-  `main`, not live). Built from commit `e53c962` on `origin/claude/project-thread-nqag38`; that remote
-  branch can be deleted once `vitality` is merged.
-- The coach has only been tested with a fake Groq client. A real conversation still needs a
-  `GROQ_API_KEY` in `.env`; manual test questions are in the Phase 5 summary.
+- The remote branch `origin/claude/project-thread-nqag38` (commit `e53c962`, the original chat) is now
+  merged via `vitality` (PR #1) and can be deleted.
+- The coach was verified live on 2026-12-18 (guest question answered by Groq). The fuller manual test
+  questions from the Phase 5 summary have not all been run yet.
 - `check --deploy` warns about SECURE_SSL_REDIRECT and HSTS subdomains/preload. These are
   intentional: PythonAnywhere's Force HTTPS does the redirect, and the site is a subdomain of
   pythonanywhere.com.
-- `api.groq.com` is on PythonAnywhere's published free-plan allowlist (checked 2026-12-17) but has not
-  been called from the server yet. Confirm after the first deploy of the coach.
 - All coach knowledge docs are DRAFT. Draft passages are only retrieved when `DJANGO_DEBUG=1`, so on
   the live site the coach uses only app data and `evidence.py` studies until Chris reviews the docs.
-- Guest rate limits read the visitor IP from `X-Real-IP` (set by PythonAnywhere's front end), falling
-  back to `REMOTE_ADDR`. Confirm on the live site that this header carries the real visitor address.
 - `psycopg2-binary` is in requirements but the app uses SQLite.
 - Vitality logo files (`vitality_logo.png`, `vitality_wordmark.png`) are not in the repo yet. The nav
   still uses the inline dumbbell SVG and there is no favicon. See `playbooks/rename-to-vitality.md` Phase 2.
