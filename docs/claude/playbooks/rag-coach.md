@@ -77,3 +77,13 @@ coach, and new templates, prompts, and User-Agent strings use "Vitality".
 - wger REST API: public read-only exercise data, muscles and equipment filters.
 - PubMed Central open-access reviews for knowledge docs. Summarize in your own words; do not
   copy copyrighted text from fitness sites.
+
+## Decisions taken (2026-12-17)
+
+- Retrieval is BM25 keyword search (`assistant.retrieve`), not embeddings: no second provider or key,
+  works offline and in tests. `KnowledgeChunk.embedding` is left empty so vectors can be added later.
+- Cutoffs: a passage must score at least `MIN_SCORE` (2.0) and at least `REL_SCORE` (40%) of the best hit.
+- DRAFT knowledge passages are retrieved only when `DEBUG` is on.
+- Model: `openai/gpt-oss-120b` (tool calling, no parallel calls; fine with `MAX_ROUNDS = 3`).
+- Guest limits: 10/hour per IP, 10/hour per session, 200/hour for all guests; users 60/hour.
+  Counters live in the database cache (`createcachetable`).
