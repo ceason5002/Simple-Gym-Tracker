@@ -1,0 +1,166 @@
+# Housekeeping
+
+Standing rules for working in this repo. Follow these without being asked. If something here is
+out of date with the code, trust the code, tell Chris, and update this file in the same change.
+
+## What this app is
+
+Vitality (formerly "Simple Gym Tracker"): a Django web app for logging lifts, getting suggested workouts backed by
+published research, and tracking food, macros, and water (the "NutrientAI" section). An AI coach
+chatbox (the "Vitality coach") uses Groq's free tier with BM25 retrieval and tool calling. It is on the
+`vitality` branch, not on `main` yet.
+
+Naming: the user-facing name is **Vitality**. The repo, the server folder (`Simple-Gym-Tracker`),
+and the Django names (`config`, `tracker`) keep their old names on purpose. Don't rename them
+unless Chris asks (see `playbooks/rename-to-vitality.md`).
+
+## Stack
+
+- Python 3.10+ (Django 5.2 needs it), Django 5.2.8
+- SQLite (`db.sqlite3`, git-ignored). No Postgres features (no pgvector, no ArrayField).
+- `httpx` for outbound HTTP. The `openai` SDK, pointed at Groq's OpenAI-compatible API, for the coach.
+- `whitenoise` for static files, `python-dotenv` for `.env`. `gunicorn` is for Render only;
+  PythonAnywhere serves the app through its own WSGI file.
+- Plain HTML templates + vanilla JS + hand-written CSS. No front-end framework, no build step.
+
+## Project map
+
+```
+config/              settings.py, urls.py (includes tracker.urls), wsgi.py
+tracker/
+  models.py          Workout, Exercise, LiftEntry, Profile, nutrition models, PlannedExercise, VideoCache
+  views.py           auth, lifts dashboard, workouts, theme settings
+  forms.py           sign-up, workout and lift forms (the nutrition form lives in nutrition_views.py)
+  signals.py         creates a Profile for each new user
+  admin.py           admin registrations
+  theme.py           preset themes, custom-theme validation (hex + contrast), token building
+  nutrition.py       NutrientAI logic: targets (TDEE), USDA + Open Food Facts lookups
+  nutrition_views.py NutrientAI pages + JSON API
+  coach.py           progression logic, next-day picking, weekly volume, YouTube video fetch
+  workout_library.py EXERCISES, GROUPS, PROGRAMS, alias matching
+  evidence.py        STUDIES + EXERCISE_EVIDENCE (verified research citations)
+  suggestions_views.py  Suggested workouts pages + API
+  assistant.py       coach chat: knowledge passages, BM25 search, Groq call with the tool loop
+  assistant_views.py coach chat JSON endpoint (POST /coach/api/ask/), open to guests; hourly limits per
+                     user, per guest IP, per guest session and for all guests together
+  coach_tools.py     tools the coach can call: schemas, argument checks, guest/user allowlist
+  knowledge.py       splits docs/coach_knowledge/*.md into passages and syncs KnowledgeChunk rows
+  management/commands/ingest_knowledge.py   runs knowledge.load_dir() + sync()
+  context_processors.py theme_vars (injects theme CSS tokens)
+  tests.py           all tests
+  urls.py            every route
+templates/           base.html + page templates + partials (_exercise_row.html, _video_sheet.html, _coach_chat.html)
+  nutrition/         dashboard.html, settings.html
+static/              styles.css, per-feature css/js (nutrition.*, nutrition-settings.css,
+                     suggestions.*, theme.*, coach.*, landing.css, dumbbell.js)
+docs/coach_knowledge/  coach knowledge docs (markdown, split by "## " heading)
+DEPLOY_PYTHONANYWHERE.md   primary hosting guide
+build.sh             Render build script (secondary host; free tier wipes SQLite)
+```
+
+Update this map when you add a module, template folder, or static bundle.
+
+## Environment variables (`.env`, never committed)
+
+| Name | Needed for | Behavior when missing |
+|---|---|---|
+| `DJANGO_SECRET_KEY` | production | dev default; settings refuse to start with it when `DJANGO_DEBUG=0` |
+| `DJANGO_DEBUG` | all | defaults to `1` (debug on) |
+| `DJANGO_HSTS_SECONDS` | production | `3600` |
+| `GROQ_API_KEY` | AI coach chatbox | returns the top matching passages without an AI answer |
+| `USDA_API_KEY` | food search | falls back to `DEMO_KEY` (very low rate limit) |
+| `YOUTUBE_API_KEY` | "Watch how" videos | returns a YouTube search link instead of videos |
+
+The coach also reads an optional `GROQ_MODEL` setting (via `getattr`, with a default);
+it is not wired to an env var yet.
+
+Any new key: add it to `config/settings.py` with `os.getenv(..., "")`, give it a graceful fallback,
+add it to this table, and add it to `DEPLOY_PYTHONANYWHERE.md`.
+
+## Everyday commands
+
+Local dev happens on both Windows and macOS. Use the matching form.
+
+```bash
+# activate venv
+.venv\Scripts\activate          # Windows
+source .venv/bin/activate       # macOS/Linux/PythonAnywhere
+
+pip install -r requirements.txt
+python manage.py makemigrations tracker
+python manage.py migrate
+python manage.py runserver
+python manage.py test tracker
+python manage.py createcachetable   # once per database (rate limits use the database cache)
+python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on deploy
+```
+
+## Conventions
+
+- **One app.** Everything lives in `tracker/`. Large features get their own logic module
+  (`nutrition.py`, `coach.py`) and their own views module (`*_views.py`). Keep views thin.
+- **Every user-owned query filters by `request.user`.** Another user's object returns 404, not 403.
+  There is a test for this pattern; copy it for new models.
+- **Pages** use `@login_required` unless they are deliberately public (home, login, signup, and the
+  coach chat endpoint, which limits guests to the shared tools and tighter rate limits).
+- **JSON endpoints** return `{"error": "..."}` with a 4xx status on failure. See the
+  json-api-endpoint playbook.
+- **Validate on the server** with explicit ranges and max lengths, even when the front end validates too.
+- **No hard-coded colors in CSS.** Use the theme tokens (`--bg`, `--card`, `--text`, `--muted`,
+  `--accent`, `--border` and the derived ones). Respect `prefers-reduced-motion`.
+- **Research claims** in the UI or the coach must trace to an entry in `evidence.py` or to a
+  vetted knowledge doc. Do not invent studies, numbers, or URLs.
+- **Health copy** keeps the "general guidance, not medical advice" disclaimer wherever advice appears.
+- **Secrets** only from `.env` / settings. Never print, log, or commit them.
+
+## Tests
+
+- All tests are in `tracker/tests.py`. Run `python manage.py test tracker` before saying a task is done.
+- Tests that render pages use
+  `@override_settings(STORAGES={"staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}})`
+  so they don't need `collectstatic`.
+- Tests never hit the network. Blank the key (`YOUTUBE_API_KEY=""`) or `mock.patch("httpx.Client")`.
+- Every new feature ships with tests for: the happy path, bad input, login required, and
+  "other users can't see it".
+
+## How to work with Chris
+
+- Work in phases. After each phase: stop, summarize what changed (files + why), list decisions
+  that need him, and wait for a go-ahead.
+- Do discovery (read-only) before changing anything non-trivial.
+- If the request conflicts with what the code does, say so before working around it.
+- Small, focused commits with clear messages. Do not push unless asked.
+- Don't restyle or refactor unrelated code while doing a task.
+- Plain-language explanation alongside technical detail. No emoji in code, commits, or docs.
+
+## Definition of done
+
+- [ ] `python manage.py test tracker` passes
+- [ ] New migrations created and included
+- [ ] No secrets in code; new env vars documented (table above + deploy guide)
+- [ ] New routes are in `tracker/urls.py` with a `name=`
+- [ ] Ownership check + login check covered by tests
+- [ ] This file and the relevant playbook updated if structure or conventions changed
+- [ ] Short summary to Chris: what changed, how to try it, anything left open
+
+## Known gaps / open items
+
+Keep this list current. Remove items when resolved.
+
+- The coach chat and the Vitality rename are on the local `vitality` branch only (not pushed, not on
+  `main`, not live). Built from commit `e53c962` on `origin/claude/project-thread-nqag38`; that remote
+  branch can be deleted once `vitality` is merged.
+- The coach has only been tested with a fake Groq client. A real conversation still needs a
+  `GROQ_API_KEY` in `.env`; manual test questions are in the Phase 5 summary.
+- `check --deploy` warns about SECURE_SSL_REDIRECT and HSTS subdomains/preload. These are
+  intentional: PythonAnywhere's Force HTTPS does the redirect, and the site is a subdomain of
+  pythonanywhere.com.
+- `api.groq.com` is on PythonAnywhere's published free-plan allowlist (checked 2026-12-17) but has not
+  been called from the server yet. Confirm after the first deploy of the coach.
+- All coach knowledge docs are DRAFT. Draft passages are only retrieved when `DJANGO_DEBUG=1`, so on
+  the live site the coach uses only app data and `evidence.py` studies until Chris reviews the docs.
+- Guest rate limits read the visitor IP from `X-Real-IP` (set by PythonAnywhere's front end), falling
+  back to `REMOTE_ADDR`. Confirm on the live site that this header carries the real visitor address.
+- `psycopg2-binary` is in requirements but the app uses SQLite.
+- Vitality logo files (`vitality_logo.png`, `vitality_wordmark.png`) are not in the repo yet. The nav
+  still uses the inline dumbbell SVG and there is no favicon. See `playbooks/rename-to-vitality.md` Phase 2.
