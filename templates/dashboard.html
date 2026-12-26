@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% load static %}
+{% block head %}<link rel="stylesheet" href="{% static 'lifts.css' %}">{% endblock %}
 {% block content %}
 
 <div class="card reveal" style="margin-top:32px">
@@ -13,18 +15,38 @@
 
   {% if workouts %}
     <ul class="tiles">
-      {% for workout in workouts %}
-        <li>
-          <a class="tile" href="{% url 'workout_detail' workout.id %}">
-            <span>{{ workout.name }}</span><span class="arrow">→</span>
-          </a>
-        </li>
-      {% endfor %}
+      {% for workout in workouts %}{% include "_workout_tile.html" %}{% endfor %}
     </ul>
+    {% if older_workouts %}
+      <details class="more-workouts"><summary>Show {{ older_workouts|length }} older workout{{ older_workouts|length|pluralize }}</summary>
+        <ul class="tiles">{% for workout in older_workouts %}{% include "_workout_tile.html" %}{% endfor %}</ul>
+      </details>
+    {% endif %}
   {% else %}
     <div class="empty muted">No workouts yet. Create your first one to start logging.</div>
   {% endif %}
 </div>
+
+{% if last_days %}
+<div class="card reveal">
+  <h2>Copy from last time</h2>
+  <p class="muted small" style="margin:0">Starts a new workout with the same exercises. The earlier day stays as it was.</p>
+  <ul class="copy-list">
+    {% for d in last_days %}
+      <li>
+        <span class="copy-text"><b>{{ d.name }}</b> <span class="muted small">{{ d.day|date:"D, M j" }} · {{ d.exercises|slice:":3"|join:", " }}{% if d.exercises|length > 3 %} and {{ d.exercises|length|add:"-3" }} more{% endif %}</span></span>
+        <form method="post" action="{% url 'copy_split' %}">{% csrf_token %}<input type="hidden" name="split" value="{{ d.split }}"><button type="submit" class="lifts-btn" aria-label="Copy {{ d.name }} from {{ d.day|date:'F j' }}">Copy</button></form>
+      </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<a class="card reveal suggest-card" href="{% url 'maxes' %}">
+  <span class="suggest-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 19h16M6 15l4-5 4 3 5-8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+  <span class="suggest-text"><b>Maxes and progress</b><span class="muted">Your heaviest weight, most reps and estimated one-rep max for every exercise.</span></span>
+  <span class="arrow" aria-hidden="true">→</span>
+</a>
 
 <a class="card reveal suggest-card" href="{% url 'suggestions' %}">
   <span class="suggest-icon" aria-hidden="true">
@@ -37,22 +59,6 @@
   <span class="arrow" aria-hidden="true">→</span>
 </a>
 
-<div class="card reveal">
-  <h2>Recent Lifts</h2>
-  {% if recent %}
-    <div class="table-wrap">
-      <table class="table">
-        <thead>
-          <tr><th>Lift</th><th>Sets</th><th><span class="sr-only">Actions</span></th></tr>
-        </thead>
-        <tbody>
-          {% include "_lift_rows.html" with lifts=recent show_workout=True %}
-        </tbody>
-      </table>
-    </div>
-  {% else %}
-    <div class="empty muted">No lift history yet.</div>
-  {% endif %}
-</div>
+{% include "_calendar.html" %}
 
 {% endblock %}

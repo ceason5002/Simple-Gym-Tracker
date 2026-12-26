@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views, nutrition_views as nv, suggestions_views as sv, assistant_views as av
+from . import views, nutrition_views as nv, suggestions_views as sv, assistant_views as av, lifts_views as lv
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -10,6 +10,12 @@ urlpatterns = [
     path("dashboard/", views.dashboard, name="dashboard"),
     path("workouts/create/", views.create_workout, name="create_workout"),
     path("workouts/<int:workout_id>/", views.workout_detail, name="workout_detail"),
+    path("workouts/copy/", lv.copy_new, name="copy_split"),
+    path("workouts/<int:workout_id>/copy/", lv.copy_into, name="copy_into"),
+    path("workouts/<int:workout_id>/split/", lv.set_split, name="set_split"),
+    path("lifts/maxes/", lv.maxes, name="maxes"),
+    path("lifts/maxes/<int:max_id>/delete/", lv.delete_max, name="delete_max"),
+    path("lifts/progress/<int:exercise_id>/", lv.progress, name="exercise_progress"),
     path("entries/add/", views.add_entry, name="add_entry"),
     path("entries/<int:entry_id>/edit/", views.edit_entry, name="edit_entry"),
     path("entries/<int:entry_id>/delete/", views.delete_entry, name="delete_entry"),

@@ -1,0 +1,12 @@
+{# One small chart. Expects `c` from lift_stats.chart(). The numbers are also in the table below the charts. #}
+{% load l10n %}
+<figure class="trend" data-trend>
+  <figcaption><b>{{ c.title }}</b><span class="num trend-now" data-trend-now>{{ c.last.text }} · {{ c.last.date|date:"M j" }}</span></figcaption>
+  <svg viewBox="0 0 {{ c.w }} {{ c.h }}" role="img" aria-label="{{ c.summary }}">
+    <line class="trend-base" x1="0" x2="{{ c.w }}" y1="{{ c.base }}" y2="{{ c.base }}"/>
+    {% if c.bars %}{% for m in c.marks %}<rect class="trend-bar" x="{{ m.left|unlocalize }}" y="{{ m.y|unlocalize }}" width="{{ c.bar_w|unlocalize }}" height="{{ m.h|unlocalize }}" rx="2"/>{% endfor %}
+    {% else %}{% if c.many %}<polyline class="trend-line" points="{{ c.line }}"/>{% endif %}{% for m in c.marks %}<circle class="trend-dot" cx="{{ m.x|unlocalize }}" cy="{{ m.y|unlocalize }}" r="4"/>{% endfor %}{% endif %}
+    {% for m in c.marks %}<circle class="trend-hit" cx="{{ m.x|unlocalize }}" cy="{{ m.y|unlocalize }}" r="12" data-text="{{ m.text }} · {{ m.date|date:'M j' }}"><title>{{ m.text }} · {{ m.date|date:"M j, Y" }}</title></circle>{% endfor %}
+    {% if c.many %}<text x="0" y="{{ c.h|add:'-4' }}">{{ c.first_date|date:"M j" }} · {{ c.marks.0.text }}</text><text x="{{ c.w }}" y="{{ c.h|add:'-4' }}" text-anchor="end">{{ c.last_date|date:"M j" }}</text>{% endif %}
+  </svg>
+</figure>

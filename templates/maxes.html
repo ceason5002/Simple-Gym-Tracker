@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load static lifts %}
+{% block head %}<link rel="stylesheet" href="{% static 'lifts.css' %}">{% endblock %}
+{% block content %}
+<div class="card reveal" style="margin-top:32px">
+  <span class="eyebrow"><span class="dot"></span>Lifts</span>
+  <h1>Maxes</h1>
+  <p class="muted" style="margin:0">Your best sets, filled in from your log. Tap an exercise for its progress.</p>
+  {% if stats %}
+    <ul class="max-list">{% for s in stats %}<li><h3><a href="{% url 'exercise_progress' s.exercise_id %}">{{ s.name }}</a></h3>{% include "_record_facts.html" %}</li>{% endfor %}</ul>
+    {% include "_one_rep_max_note.html" %}
+  {% else %}<div class="empty muted">Log a lift, or add a max below.</div>{% endif %}
+</div>
+
+<div class="card reveal" id="add-max">
+  <h2>Add a max</h2>
+  <p class="muted small">For bests from before you used Vitality. Logged lifts are added for you.</p>
+  {% if templates %}
+    <p class="muted small" id="tpl-label" style="margin-bottom:8px">Start from the exercises in a recent split:</p>
+    <div class="lift-links" style="margin:0 0 16px" role="group" aria-labelledby="tpl-label">{% for k, n in templates %}<a class="pill{% if k == template %} is-active{% endif %}" href="?split={{ k }}#add-max"{% if k == template %} aria-current="true"{% endif %}>{{ n }}</a>{% endfor %}</div>
+  {% endif %}
+  <form method="post" action="{% url 'maxes' %}">
+    {% csrf_token %}
+    <input type="hidden" name="max-TOTAL_FORMS" value="{{ formset.total_form_count }}"><input type="hidden" name="max-INITIAL_FORMS" value="0">
+    {% for e in formset.non_form_errors %}<p class="errorlist" role="alert">{{ e }}</p>{% endfor %}
+    {% for f in formset %}
+      <div class="max-row" role="group" aria-label="Max {{ forloop.counter }}">
+        <label for="{{ f.exercise_name.id_for_label }}">Exercise</label>{{ f.exercise_name }}
+        <div class="two">
+          <div><label for="{{ f.weight.id_for_label }}">Weight (lb)</label>{{ f.weight }}</div>
+          <div><label for="{{ f.reps.id_for_label }}">Reps</label>{{ f.reps }}</div>
+        </div>
+        {% if f.errors %}<ul class="errorlist" role="alert">{% for field in f %}{% for e in field.errors %}<li>{{ field.label }}: {{ e }}</li>{% endfor %}{% endfor %}</ul>{% endif %}
+      </div>
+    {% endfor %}
+    <p><label for="{{ date_form.date.id_for_label }}">When</label>{{ date_form.date }}{% for e in date_form.date.errors %}<span class="errorlist small" role="alert">{{ e }}</span>{% endfor %}</p>
+    {% if formset.total_form_count > 1 %}<p class="muted small">Leave weight and reps blank to skip an exercise.</p>{% endif %}
+    <button type="submit">Save</button>
+  </form>
+</div>
+
+{% if manual %}
+<div class="card reveal">
+  <h2>Entered by you</h2>
+  <ul class="manual-list">{% for m in manual %}
+    <li><span><b>{{ m.exercise.name }}</b><span class="muted lift-meta">{{ m.weight|lb }} lb × {{ m.reps }} · {{ m.date|date:"M j, Y" }}</span></span>
+      <details class="remove-max"><summary aria-label="Remove {{ m.exercise.name }}, {{ m.weight|lb }} lb × {{ m.reps }}">Remove</summary>
+        <form method="post" action="{% url 'delete_max' m.id %}">{% csrf_token %}<button type="submit" class="danger lifts-btn">Yes, remove</button></form></details></li>
+  {% endfor %}</ul>
+</div>
+{% endif %}
+<a class="pill back" href="{% url 'dashboard' %}">← Back to Dashboard</a>
+{% endblock %}

@@ -1,0 +1,32 @@
+{# Month calendar. Expects `cal` from lift_stats.month_grid() and `day_lifts`. #}
+<div class="card reveal" id="calendar" aria-labelledby="cal-title">
+  <div class="cal-head">
+    <div><h2 id="cal-title">{{ cal.first|date:"F Y" }}</h2><span class="muted small">{{ cal.days_trained }} training day{{ cal.days_trained|pluralize }}</span></div>
+    <div class="cal-nav">
+      {% if cal.prev %}<a class="pill" href="?month={{ cal.prev|date:'Y-m' }}#calendar" aria-label="Previous month">‹</a>{% endif %}
+      {% if cal.next %}<a class="pill" href="?month={{ cal.next|date:'Y-m' }}#calendar" aria-label="Next month">›</a>{% else %}<span class="pill" aria-hidden="true">›</span>{% endif %}
+    </div>
+  </div>
+  <table class="cal">
+    <thead><tr>{% for short, long in weekdays %}<th scope="col"><abbr title="{{ long }}" style="text-decoration:none">{{ short }}</abbr></th>{% endfor %}<th scope="col">Week</th></tr></thead>
+    <tbody>
+      {% for week in cal.weeks %}
+        <tr>
+          {% for d in week.days %}
+            <td>{% if d.trained %}<a class="cal-day is-trained{% if d.outside %} is-outside{% endif %}{% if d.today %} is-today{% endif %}{% if d.chosen %} is-chosen{% endif %}" href="?day={{ d.date|date:'Y-m-d' }}#calendar" aria-label="{{ d.date|date:'F j' }}, trained"{% if d.chosen %} aria-current="date"{% endif %}>{{ d.date.day }}</a>{% else %}<span class="cal-day{% if d.outside %} is-outside{% endif %}{% if d.today %} is-today{% endif %}">{{ d.date.day }}</span>{% endif %}</td>
+          {% endfor %}
+          <td class="cal-week{% if not week.count %} is-none{% endif %}">{% if week.count %}{{ week.count }} day{{ week.count|pluralize }}{% else %}<span aria-label="0 days">–</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if day_lifts %}
+    <h3 class="cal-title">{{ cal.chosen|date:"l, F j" }}</h3>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Lift</th><th>Sets</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>{% include "_lift_rows.html" with lifts=day_lifts show_workout=True %}</tbody>
+    </table></div>
+  {% else %}
+    <div class="empty muted">{% if has_lifts %}No lifts logged this month.{% else %}No lift history yet.{% endif %}</div>
+  {% endif %}
+</div>

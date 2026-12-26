@@ -45,6 +45,10 @@ class ExerciseHistory:
         return self.sessions[0] if self.sessions else None
 
 
+def history_key(name):
+    return match_exercise(name) or "custom:" + name.strip().lower()
+
+
 def build_history(entries):
     """entries: iterable of objects with .exercise.name, .working_sets() and .logged_at (any order).
 
@@ -56,7 +60,7 @@ def build_history(entries):
         if not work:
             continue
         name = e.exercise.name.strip()
-        key = match_exercise(name) or "custom:" + name.lower()
+        key = history_key(name)
         by_ex.setdefault(key, ExerciseHistory(name=name, library_id=None if key.startswith("custom:") else key))
         day = timezone.localtime(e.logged_at).date() if timezone.is_aware(e.logged_at) else e.logged_at.date()
         cur = tops[key].get(day)

@@ -1,0 +1,75 @@
+/* Lifts: month calendar, copy from last time, maxes and progress charts */
+.small{font-size:13px}
+.lift-links{display:flex; flex-wrap:wrap; gap:8px; margin-top:16px}
+.more-workouts{margin-top:14px}
+.more-workouts summary, .remove-max summary{cursor:pointer; padding:10px 0; font-size:14px; color:var(--muted)}
+.tile-name{display:flex; flex-direction:column; gap:3px; min-width:0; overflow-wrap:anywhere}
+.tile-name small{font-weight:500; color:var(--muted)}
+
+.copy-list{list-style:none; padding:0; margin:12px 0 0; display:flex; flex-direction:column; gap:8px}
+.copy-list li{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px;
+  border:1px solid var(--border); border-radius:14px; background:var(--input-bg)}
+.copy-text{min-width:0}
+.copy-text .muted{display:block; margin-top:3px; overflow-wrap:anywhere}
+.lifts-btn{width:auto !important; margin:0 !important; padding:11px 18px; font-size:14px; white-space:nowrap}
+
+.split-form{display:flex; align-items:flex-end; gap:10px; margin-top:16px; max-width:360px}
+.split-form > div{flex:1; min-width:0}
+
+/* calendar */
+#calendar, #add-max{scroll-margin-top:90px}       /* clear the sticky nav */
+.cal-head{display:flex; align-items:center; justify-content:space-between; gap:8px}
+.cal-head h2{margin:0}
+.cal-nav{display:flex; gap:6px}
+.cal-nav .pill{width:44px; height:44px; padding:0; justify-content:center}
+.cal-nav span.pill{opacity:.35}
+.cal{width:100%; table-layout:fixed; border-collapse:separate; border-spacing:3px; margin-top:12px; font-size:14px}
+.cal th{font-size:12px; font-weight:600; color:var(--muted); padding:4px 0}
+.cal td{padding:0; text-align:center}
+.cal-day{display:grid; place-items:center; width:100%; height:44px; border-radius:10px; border:1px solid transparent; font-variant-numeric:tabular-nums}
+span.cal-day{color:var(--muted)}
+.cal-day.is-outside{opacity:.45}
+.cal-day.is-trained{font-weight:700; background:color-mix(in srgb, var(--accent) 34%, var(--card)); border-color:color-mix(in srgb, var(--accent) 60%, var(--text))}
+.cal-day.is-today{border:1px dashed var(--muted)}
+.cal-day.is-chosen{outline:2px solid var(--text); outline-offset:-1px}
+.cal a:focus-visible, .cal-nav a:focus-visible{outline:3px solid var(--glow); outline-offset:1px}
+.cal-week{font-size:12px; font-weight:600; line-height:1.2}
+.cal-week.is-none{color:var(--muted); font-weight:400}
+.cal-title{margin:20px 0 4px; font-size:16px; font-weight:600}
+.lift-name a{text-decoration:underline; text-decoration-color:color-mix(in srgb, var(--text) 35%, transparent); text-underline-offset:3px}
+
+/* maxes */
+input[type=date]::-webkit-calendar-picker-indicator{      /* the browser's own icon is black on dark themes */
+  cursor:pointer; background:var(--muted);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 1h2v2h4V1h2v2h2v12H2V3h2zm0 6v6h8V7z' fill-rule='evenodd'/%3E%3C/svg%3E") center/16px no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 1h2v2h4V1h2v2h2v12H2V3h2zm0 6v6h8V7z' fill-rule='evenodd'/%3E%3C/svg%3E") center/16px no-repeat;
+}
+.max-list{display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:10px; margin:14px 0 0; padding:0; list-style:none}
+.max-list > li{padding:14px; border:1px solid var(--border); border-radius:14px; background:var(--input-bg)}
+.max-list h3{margin:0 0 10px; font-size:16px; overflow-wrap:anywhere}
+.max-list h3 a{text-decoration:underline; text-underline-offset:3px}
+.facts{margin:0; display:flex; flex-direction:column; gap:8px; font-size:14px}
+.facts > div{display:flex; justify-content:space-between; gap:12px}
+.facts dt{color:var(--muted)}
+.facts dd{margin:0; text-align:right; font-weight:600; font-variant-numeric:tabular-nums}
+.facts dd small{display:block; font-weight:400; color:var(--muted)}
+.max-row{padding:12px; margin-bottom:10px; border:1px solid var(--border); border-radius:14px}
+.max-row .two{display:grid; grid-template-columns:1.3fr 1fr; gap:10px; margin-top:10px}
+.max-row .errorlist{margin:10px 0 0}
+.manual-list{list-style:none; margin:8px 0 0; padding:0}
+.manual-list li{display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:10px 0; border-bottom:1px solid var(--border)}
+.manual-list li:last-child{border:0}
+.source-note{margin:16px 0 0; font-size:12px; line-height:1.5; color:var(--muted)}
+.source-note a{text-decoration:underline; text-underline-offset:3px}
+
+/* progress charts: one series each, so one color */
+.trends{display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:20px; margin-top:8px}
+.trend{margin:0; min-width:0}
+.trend figcaption{display:flex; justify-content:space-between; gap:10px; font-size:13px; margin-bottom:6px}
+.trend svg{display:block; width:100%; height:auto; overflow:visible}
+.trend text{fill:var(--muted); font-size:11px}
+.trend-base{stroke:var(--border)}
+.trend-line{fill:none; stroke:color-mix(in srgb, var(--accent) 55%, var(--text)); stroke-width:2; stroke-linejoin:round}
+.trend-dot{fill:color-mix(in srgb, var(--accent) 55%, var(--text)); stroke:var(--card); stroke-width:2}
+.trend-bar{fill:color-mix(in srgb, var(--accent) 55%, var(--text))}
+.trend-hit{fill:transparent; cursor:pointer}

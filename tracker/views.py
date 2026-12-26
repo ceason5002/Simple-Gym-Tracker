@@ -1,14 +1,19 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
+from django.db.models import Max
+from django.db.models.functions import Coalesce
+from django.utils import timezone
 from django.contrib.auth import authenticate, login, logout
 from django.views.decorators.http import require_POST
 
-from .models import Workout, Exercise, LiftEntry
+from .models import SPLITS, Workout, Exercise, LiftEntry
 from .forms import ExerciseNameForm, LiftEntryForm, SetFormSet, SignUpForm, WorkoutForm
-from . import evidence, timezones
+from . import evidence, lift_stats, splits, timezones
 from .login_limit import is_blocked
 from .workout_library import norm
 from .theme import THEMES, CUSTOM_DEFAULT, CUSTOM_FIELDS, STARTERS, clean_custom
@@ -59,10 +64,24 @@ def logout_view(request):
     return redirect("home")
 
 
+WEEKDAYS = [("Mo", "Monday"), ("Tu", "Tuesday"), ("We", "Wednesday"), ("Th", "Thursday"), ("Fr", "Friday"),
+            ("Sa", "Saturday"), ("Su", "Sunday")]
+
+
 def _dashboard_page(request, status=200):
-    workouts = Workout.objects.filter(user=request.user).order_by("name")
-    recent = LiftEntry.objects.with_sets(user=request.user).select_related("exercise", "workout")[:10]
-    return render(request, "dashboard.html", {"workouts": workouts, "recent": recent}, status=status)
+    # Most recently used first: Copy from last time adds a workout per training day, so the list grows
+    workouts = list(Workout.objects.filter(user=request.user)
+                    .annotate(used=Coalesce(Max("entries__logged_at"), "created_at")).order_by("-used", "name"))
+    lifts, today = LiftEntry.objects.filter(user=request.user), timezone.localdate()
+    cal = lift_stats.month_grid(lifts, today, request.GET.get("month"), request.GET.get("day"))
+    day_lifts = []
+    if cal["chosen"]:
+        start, end = splits.day_start(cal["chosen"]), splits.day_start(cal["chosen"] + timedelta(days=1))
+        day_lifts = (LiftEntry.objects.with_sets(user=request.user, logged_at__gte=start, logged_at__lt=end)
+                     .select_related("exercise", "workout").order_by("logged_at", "id"))
+    return render(request, "dashboard.html", {
+        "workouts": workouts[:4], "older_workouts": workouts[4:], "cal": cal, "day_lifts": day_lifts,
+        "weekdays": WEEKDAYS, "last_days": splits.last_days(request.user, today), "has_lifts": lifts.exists()}, status=status)
 
 
 @login_required
@@ -77,6 +96,7 @@ def create_workout(request):
         if form.is_valid():
             w = form.save(commit=False)
             w.user = request.user
+            w.split = w.split or splits.guess(w.name)
             try:
                 w.save()
                 return redirect("dashboard")
@@ -100,7 +120,9 @@ def _workout_page(request, workout, quick=None, name_form=None, formset=None, st
         "workout": workout, "entries": entries, "plan": plan,
         "quick": quick, "name_form": name_form or quick, "formset": formset or SetFormSet(prefix="set"),
         "mode": "each" if formset else "quick",
-        "plan_done": sum(p.done for p in plan),
+        "plan_done": sum(p.done for p in plan), "splits": SPLITS,
+        "copy_from": splits.last_day(request.user, workout.split, timezone.localdate())
+                     if workout.split and not plan and not entries else None,
     }, status=status)
 
 

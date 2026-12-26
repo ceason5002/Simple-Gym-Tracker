@@ -6,8 +6,8 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from . import coach, evidence
-from .models import LiftEntry, PlannedExercise, VideoCache, Workout
+from . import coach, evidence, splits
+from .models import LiftEntry, PlannedExercise, VideoCache
 from .workout_library import EXERCISES, GROUPS, PROGRAMS, get_day
 
 
@@ -86,12 +86,10 @@ def start_workout(request):
     rows = coach.plan_for_day(day, histories)
 
     base = f"{day['name']} · {timezone.localdate():%b %-d}"
-    name, n = base, 2
     with transaction.atomic():
-        while Workout.objects.filter(user=request.user, name=name).exists():
-            name, n = f"{base} ({n})", n + 1
         try:
-            workout = Workout.objects.create(user=request.user, name=name[:80])
+            # Every built-in program day without a split in its name (the 5x5 days) trains the whole body
+            workout = splits.new_workout(request.user, base, splits.guess(day["name"]) or "full_body")
         except IntegrityError:
             messages.error(request, "Couldn't create that workout. Try again.")
             return redirect("suggestions")

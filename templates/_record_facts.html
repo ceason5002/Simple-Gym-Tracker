@@ -1,0 +1,9 @@
+{# Expects `s`, an ExerciseStats. #}
+{% load lifts %}
+<dl class="facts">
+  {% if s.heaviest %}
+  <div><dt>Heaviest</dt><dd>{{ s.heaviest.weight|lb }} lb × {{ s.heaviest.reps }}<small>{{ s.heaviest.date|date:"M j, Y" }}{% if s.heaviest.manual %} · entered by you{% endif %}</small></dd></div>
+  <div><dt>Most reps</dt><dd>{{ s.most_reps.reps }} at {{ s.most_reps.weight|lb }} lb<small>{{ s.most_reps.date|date:"M j, Y" }}{% if s.most_reps.manual %} · entered by you{% endif %}</small></dd></div>
+  {% endif %}
+  {% if s.best_e1rm is not None %}<div><dt>Estimated one-rep max</dt><dd>{{ s.best_e1rm|floatformat:"0g" }} lb</dd></div>{% endif %}
+</dl>

@@ -52,6 +52,13 @@ STUDIES = {
         "finding": "Hip thrusts and back squats grew the glutes similarly. Squats also grew the quads more.",
         "url": "https://pubmed.ncbi.nlm.nih.gov/37877099/",
     },
+    "one_rep_max": {
+        "cite": "Reynolds, Gordon & Robergs, 2006 · J Strength Cond Res",
+        "kind": "70 adults tested at 1, 5, 10 and 20 reps on chest press and leg press",
+        "finding": "One-rep max could be estimated from longer sets, most accurately from 5 reps. The authors advise using "
+                   "no more than 10 reps, and list the Epley formula for sets of 10 or fewer.",
+        "url": "https://www.unm.edu/~rrobergs/478RMStrengthPrediction.pdf",
+    },
     "long_length_quads": {
         "cite": "Pedrosa et al., 2022 · Eur J Sport Sci",
         "kind": "Leg extension trial in untrained women",

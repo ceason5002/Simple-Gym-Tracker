@@ -1,13 +1,26 @@
 {% extends "base.html" %}
 {% load static %}
-{% block head %}<link rel="stylesheet" href="{% static 'suggestions.css' %}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'lifts.css' %}"><link rel="stylesheet" href="{% static 'suggestions.css' %}">{% endblock %}
 {% block content %}
 
 <div class="card reveal" style="margin-top:32px">
   <span class="eyebrow"><span class="dot"></span>Workout</span>
   <h1>{{ workout.name }}</h1>
   <p class="muted" style="margin:0">Add exercises performed in this workout.</p>
+  <form class="split-form" method="post" action="{% url 'set_split' workout.id %}">
+    {% csrf_token %}
+    <div><label for="f_split">Split</label><select id="f_split" name="split"><option value="">None</option>{% for k, n in splits %}<option value="{{ k }}"{% if k == workout.split %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+    <button type="submit" class="lifts-btn">Save</button>
+  </form>
 </div>
+
+{% if copy_from %}
+<div class="card reveal">
+  <h2>Copy from last time</h2>
+  <p class="muted small">Your last {{ workout.get_split_display }} day was {{ copy_from.0|date:"l, F j" }}. Copy its exercises here as a checklist.</p>
+  <form method="post" action="{% url 'copy_into' workout.id %}">{% csrf_token %}<button type="submit" class="lifts-btn">Copy exercises</button></form>
+</div>
+{% endif %}
 
 {% if plan %}
 <div class="card reveal" aria-labelledby="plan-title">
@@ -21,11 +34,11 @@
     {% for p in plan %}
       <li class="plan-item{% if p.done %} is-done{% endif %}">
         <button type="button" class="plan-fill"
-                data-fill='{"name":"{{ p.name|escapejs }}","sets":{{ p.sets }},"reps":"{{ p.reps|escapejs }}","weight":{% if p.suggested_weight %}{{ p.suggested_weight|floatformat:"-1" }}{% else %}null{% endif %}}'>
+                data-fill='{"name":"{{ p.name|escapejs }}","sets":{{ p.sets }},"reps":"{{ p.reps|escapejs }}","weight":{% if p.suggested_weight is not None %}{{ p.suggested_weight|floatformat:"-2u" }}{% else %}null{% endif %}}'>
           <span class="plan-check" aria-hidden="true">{% if p.done %}<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="m2.5 6.5 2.3 2.3L9.5 3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>{% endif %}</span>
           <span class="plan-text">
             <span class="plan-name">{{ p.name }}</span>
-            <span class="plan-meta">{{ p.sets }} × {{ p.reps }}{% if p.suggested_weight %} · {{ p.suggested_weight|floatformat:"-1" }} lb{% endif %}{% if p.note %} · {{ p.note }}{% endif %}</span>
+            <span class="plan-meta">{{ p.sets }} × {{ p.reps }}{% if p.suggested_weight %} · {{ p.suggested_weight|floatformat:"-2" }} lb{% endif %}{% if p.note %} · {{ p.note }}{% endif %}</span>
           </span>
         </button>
         <button type="button" class="watch" data-watch="{{ p.library_id }}" data-name="{{ p.name }}" aria-label="Watch how to do {{ p.name }}">

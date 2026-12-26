@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load static lifts %}
+{% block head %}<link rel="stylesheet" href="{% static 'lifts.css' %}">{% endblock %}
+{% block content %}
+<div class="card reveal" style="margin-top:32px">
+  <span class="eyebrow"><span class="dot"></span>Progress</span>
+  <h1>{{ stats.name }}</h1>
+  {% include "_record_facts.html" with s=stats %}
+</div>
+{% if charts %}
+<section class="card reveal" aria-labelledby="trend-title">
+  <h2 id="trend-title">Over time</h2>
+  <div class="trends">{% for c in charts %}{% include "_trend_chart.html" %}{% endfor %}</div>
+  {% if not stats.bodyweight %}{% include "_one_rep_max_note.html" %}{% endif %}
+</section>
+<section class="card reveal" aria-labelledby="days-title">
+  <h2 id="days-title">By day</h2>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Day</th><th>Top set</th>{% if stats.bodyweight %}<th>Total reps</th>{% else %}<th>Est. max</th><th>Volume</th>{% endif %}</tr></thead>
+    <tbody>{% for s in sessions %}<tr class="num"><td>{{ s.date|date:"M j, Y" }}</td><td>{{ s.top.weight|lb }} × {{ s.top.reps }}</td>{% if stats.bodyweight %}<td>{{ s.reps }}</td>{% else %}<td>{% if s.e1rm is not None %}{{ s.e1rm|floatformat:"0g" }}{% else %}–{% endif %}</td><td>{{ s.volume|floatformat:"0g" }}</td>{% endif %}</tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="muted small">Weights in lb. Warm-ups aren't counted.{% if more > 0 %} Showing your latest 30 days of this exercise.{% endif %}</p>
+</section>
+{% else %}<div class="card reveal"><div class="empty muted">Log this exercise to see it change over time.</div></div>{% endif %}
+<a class="pill back" href="{% url 'maxes' %}">← All maxes</a>
+<script src="{% static 'trend.js' %}" defer></script>
+{% endblock %}

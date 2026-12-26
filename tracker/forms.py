@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
+from django.utils import timezone
 from .models import Workout
 
 # -------------------------
@@ -41,7 +42,9 @@ class SignUpForm(forms.ModelForm):
 class WorkoutForm(forms.ModelForm):
     class Meta:
         model = Workout
-        fields = ["name"]
+        fields = ["name", "split"]
+        labels = {"split": "Split (optional)"}
+        help_texts = {"split": "Used by Copy from last time. If you leave it blank, it's filled in when the name makes it clear."}
 
 
 # -------------------------
@@ -87,3 +90,50 @@ class BaseSetFormSet(forms.BaseFormSet):
 
 SetFormSet = forms.formset_factory(SetForm, formset=BaseSetFormSet, extra=0, min_num=1, validate_min=True,
                                    max_num=MAX_SETS, validate_max=True, absolute_max=MAX_SETS)
+
+
+# -------------------------
+# MAXES TYPED IN BY HAND
+# -------------------------
+class MaxForm(forms.Form):
+    """One row. A row with no weight and no reps is skipped, so a list from a split can be filled in partly."""
+    exercise_name = forms.CharField(label="Exercise", max_length=80, required=False)
+    weight = forms.DecimalField(label="Weight (lb)", min_value=0, max_value=MAX_WEIGHT_LB, max_digits=6, decimal_places=2,
+                                required=False, widget=forms.NumberInput(attrs={"step": "0.5", "inputmode": "decimal"}))
+    reps = forms.IntegerField(label="Reps", min_value=1, max_value=MAX_REPS, required=False,
+                              widget=forms.NumberInput(attrs={"inputmode": "numeric"}))
+
+    def clean(self):
+        d = super().clean()
+        if self.errors:
+            return d
+        if d.get("weight") is None and d.get("reps") is None:
+            return d
+        for name, message in (("exercise_name", "Name the exercise."), ("weight", "Enter the weight (0 for bodyweight)."),
+                              ("reps", "Enter the reps.")):
+            if d.get(name) in (None, ""):
+                self.add_error(name, message)
+        return d
+
+
+class BaseMaxFormSet(forms.BaseFormSet):
+    def clean(self):
+        if not any(self.errors) and not self.rows():
+            raise forms.ValidationError("Fill in the weight and reps for at least one exercise.")
+
+    def rows(self):
+        return [d for d in (f.cleaned_data for f in self.forms) if d.get("reps") is not None]
+
+
+MaxFormSet = forms.formset_factory(MaxForm, formset=BaseMaxFormSet, extra=0, min_num=1, max_num=MAX_SETS,
+                                   validate_max=True, absolute_max=MAX_SETS)
+
+
+class MaxDateForm(forms.Form):
+    date = forms.DateField(label="When", widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
+
+    def clean_date(self):
+        day = self.cleaned_data["date"]
+        if not 1950 <= day.year or day > timezone.localdate():
+            raise forms.ValidationError("Pick a date that isn't in the future.")
+        return day

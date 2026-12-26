@@ -1,11 +1,14 @@
 import contextlib
 import io
 import json
+import os
+import pathlib
 import random
 import tempfile
 import time as _time
 from decimal import Decimal
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
@@ -17,7 +20,8 @@ from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from . import database, login_limit, nutrition
+from . import database, dbcopy, lift_stats, login_limit, nutrition, splits
+from .management.commands import backup_data
 from .models import FoodLogEntry, NutritionProfile, Profile, SavedFood, WaterLog
 
 
@@ -256,7 +260,7 @@ class CustomThemeViewTests(TestCase):
 import datetime as _dt
 from types import SimpleNamespace as _NS
 from . import coach, workout_library as lib, evidence
-from .models import Workout, Exercise, LiftEntry, LiftSet, PlannedExercise, VideoCache
+from .models import KnowledgeChunk, ManualMax, Workout, Exercise, LiftEntry, LiftSet, PlannedExercise, VideoCache
 
 
 def same_sets(weight, reps, n=3):
@@ -1368,3 +1372,365 @@ class PostgresProtectionTests(TestCase):
         self.client.force_login(user)
         r = self.client.post(reverse("nutrition_api_saved_add"), '{"food": {"name": "a\\u0000b"}}', content_type="application/json")
         self.assertEqual(r.status_code, 400)
+
+
+# ---------------------------------------------------------------------------
+# Phase 2: splits, maxes, progress, calendar, backups
+# ---------------------------------------------------------------------------
+
+def at(text):
+    """A moment in New York time, from "2026-12-18 20:00"."""
+    return _dt.datetime.fromisoformat(text).replace(tzinfo=ZoneInfo("America/New_York"))
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class Phase2Case(TestCase):
+    NOW = "2026-12-26 12:00"            # a Saturday
+
+    def setUp(self):
+        self.user = User.objects.create_user("p2", password="x")
+        self.user.profile.timezone = "America/New_York"
+        self.user.profile.save()
+        self.other = User.objects.create_user("p2other", password="x")
+        self.client.force_login(self.user)
+        p = mock.patch("django.utils.timezone.now", return_value=at(self.NOW))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def workout(self, name, split="", user=None):
+        return Workout.objects.create(user=user or self.user, name=name, split=split)
+
+    def lift(self, workout, name, when, *sets):
+        """sets: (weight, reps[, rir[, is_warmup]])"""
+        e = LiftEntry.objects.log(
+            user=workout.user, workout=workout, exercise=Exercise.objects.get_or_create(user=workout.user, name=name)[0],
+            sets=[dict(zip(("weight", "reps", "rir", "is_warmup"), (Decimal(str(s[0])), *s[1:]))) for s in sets])
+        LiftEntry.objects.filter(pk=e.pk).update(logged_at=at(when))
+        e.refresh_from_db()
+        return e
+
+
+class SplitTests(Phase2Case):
+    def test_guess(self):
+        for name, want in [("Upper", "upper"), ("Upper A · Dec 18", "upper"), ("PUSH day", "push"), ("Leg day", "legs"),
+                           ("Full-Body B", "full_body"), ("Back + Chest", ""), ("Backup plan", ""), ("5x5 Day A", ""), ("", "")]:
+            self.assertEqual(splits.guess(name), want, name)
+
+    def test_creating_and_changing_the_split(self):
+        self.client.post(reverse("create_workout"), {"name": "Push day", "split": ""})
+        self.client.post(reverse("create_workout"), {"name": "Upper thing", "split": "chest"})
+        self.assertEqual(dict(Workout.objects.values_list("name", "split")), {"Push day": "push", "Upper thing": "chest"})
+        w = Workout.objects.get(name="Push day")
+        url = reverse("set_split", args=[w.id])
+        for sent, kept in (("pull", "pull"), ("nonsense", "pull"), ("", "")):
+            self.client.post(url, {"split": sent})
+            w.refresh_from_db()
+            self.assertEqual(w.split, kept)
+        self.assertEqual(self.client.post(reverse("create_workout"), {"name": "X", "split": "nonsense"}).status_code, 200)
+        self.assertFalse(Workout.objects.filter(name="X").exists())
+
+    def test_program_days_get_a_split(self):
+        for program, day, want in (("upper_lower", "upper_b", "upper"), ("five_by_five", "sf_a", "full_body")):
+            self.client.post(reverse("start_workout"), {"program": program, "day": day})
+            self.assertEqual(Workout.objects.order_by("-id").first().split, want)
+
+    def test_copy_uses_the_latest_earlier_day_and_leaves_it_alone(self):
+        old, upper = self.workout("Upper old", "upper"), self.workout("Upper", "upper")
+        self.lift(old, "Curl", "2026-12-10 18:00", (30, 10))
+        # 11 pm in New York is already the next day in UTC
+        self.lift(upper, "Bench", "2026-12-18 23:00", (45, 10, None, True), (135, 8), (135, 8), (140.25, 6))
+        self.lift(upper, "bench press", "2026-12-18 23:10", (120, 12))
+        self.lift(upper, "Pull-ups", "2026-12-18 23:20", (0, 9), (0, 9))
+        self.lift(self.workout("Lower", "lower"), "Squat", "2026-12-20 18:00", (225, 5))
+        self.lift(upper, "Dips", "2026-12-26 09:00", (0, 5))                 # today: not "last time"
+        self.lift(self.workout("Theirs", "upper", self.other), "Secret", "2026-12-24 18:00", (1, 1))
+        before = list(LiftSet.objects.order_by("id").values_list())
+        r = self.client.post(reverse("copy_split"), {"split": "upper"})
+        new = Workout.objects.order_by("-id").first()
+        self.assertRedirects(r, reverse("workout_detail", args=[new.id]))
+        self.assertEqual((new.user, new.name, new.split), (self.user, "Upper · Dec 26", "upper"))
+        self.assertEqual([(p.name, p.sets, p.reps, p.suggested_weight, p.library_id) for p in new.plan.all()],
+                         [("Bench", 4, "6-12", Decimal("140.25"), "bench_press"), ("Pull-ups", 2, "9", Decimal("0"), "pullup")])
+        self.assertIn("135 × 8, 8", new.plan.first().note)
+        self.assertFalse(new.entries.exists())                               # nothing counts until it is logged
+        new.plan.all().delete()
+        self.assertEqual(list(LiftSet.objects.order_by("id").values_list()), before)
+        self.client.post(reverse("copy_split"), {"split": "upper"})
+        self.assertEqual(Workout.objects.order_by("-id").first().name, "Upper · Dec 26 (2)")
+
+    def test_copy_keeps_the_progression_tip(self):
+        w = self.workout("Push", "push")
+        for day in ("15", "18"):
+            self.lift(w, "Bench press", f"2026-12-{day} 18:00", (135, 8), (135, 8))
+        self.client.post(reverse("copy_split"), {"split": "push"})
+        p = Workout.objects.order_by("-id").first().plan.get()
+        self.assertEqual(p.suggested_weight, 135)                            # last time's weight, tip beside it
+        self.assertIn("Add 5 lb", p.note)
+
+    def test_copy_into_an_empty_workout(self):
+        self.lift(self.workout("Upper", "upper"), "Row", "2026-12-18 18:00", (95, 10))
+        new = self.workout("Friday", "upper")
+        page = reverse("workout_detail", args=[new.id])
+        self.assertContains(self.client.get(page), "Copy exercises")
+        for _ in range(2):                                                   # the second is refused, not doubled
+            self.client.post(reverse("copy_into", args=[new.id]))
+        self.assertEqual(new.plan.count(), 1)
+        self.assertNotContains(self.client.get(page), "Copy exercises")
+
+    def test_nothing_to_copy(self):
+        for data in ({"split": "upper"}, {"split": "nonsense"}, {}):
+            self.assertRedirects(self.client.post(reverse("copy_split"), data), reverse("dashboard"))
+        self.assertFalse(Workout.objects.exists())
+
+    def test_logging_a_bodyweight_plan_item_offers_zero(self):
+        self.lift(self.workout("Upper", "upper"), "Dips", "2026-12-18 18:00", (0, 12))
+        r = self.client.post(reverse("copy_split"), {"split": "upper"}, follow=True)
+        self.assertContains(r, '"weight":0}')
+
+    def test_dashboard_lists_recent_workouts_first_and_folds_the_rest(self):
+        for i in range(8):
+            self.workout(f"W{i}")
+        self.lift(Workout.objects.get(name="W0"), "Row", "2026-12-26 13:00", (95, 10))
+        r = self.client.get(reverse("dashboard"))
+        self.assertEqual((r.context["workouts"][0].name, len(r.context["workouts"]), len(r.context["older_workouts"])), ("W0", 4, 4))
+        self.assertContains(r, "Show 4 older workouts")
+
+
+class SplitMigrationTests(TransactionTestCase):
+    def test_names_become_splits_and_nothing_else_changes(self):
+        def go(name):
+            ex = MigrationExecutor(connection)
+            ex.migrate([("tracker", name)])
+            return MigrationExecutor(connection).loader.project_state([("tracker", name)]).apps
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes()))
+        old = go("0010_copy_lifts_to_sets")
+        user = old.get_model("auth", "User").objects.create(username="m")
+        W = old.get_model("tracker", "Workout")
+        made = [W.objects.create(user=user, name=n) for n in ("Upper", "Back + Chest", "Monday")]
+        old.get_model("tracker", "PlannedExercise").objects.create(workout=made[0], name="Row", suggested_weight=Decimal("132.5"))
+        new = go("0011_workout_split_and_manual_max")
+        self.assertEqual(list(new.get_model("tracker", "Workout").objects.order_by("id").values_list("id", "name", "split", "created_at")),
+                         [(w.id, w.name, s, w.created_at) for w, s in zip(made, ("upper", "", ""))])
+        self.assertEqual(new.get_model("tracker", "PlannedExercise").objects.get().suggested_weight, Decimal("132.5"))
+
+
+class MaxTests(Phase2Case):
+    def post(self, *rows, date="2026-12-01", **extra):
+        data = {"max-TOTAL_FORMS": len(rows), "max-INITIAL_FORMS": 0, "date": date, **extra}
+        for i, (name, weight, reps) in enumerate(rows):
+            data |= {f"max-{i}-exercise_name": name, f"max-{i}-weight": weight, f"max-{i}-reps": reps}
+        return self.client.post(reverse("maxes"), data)
+
+    def stats(self):
+        return {s.name: s for s in self.client.get(reverse("maxes")).context["stats"]}
+
+    def test_e1rm(self):
+        self.assertEqual(lift_stats.e1rm(Decimal(300), 5), 350)
+        self.assertEqual(lift_stats.e1rm(Decimal(300), 3, 2), 350)           # reps in reserve count
+        self.assertEqual(lift_stats.e1rm(Decimal(300), 1), 300)              # a true single is the max
+        self.assertEqual(lift_stats.e1rm(Decimal(300), 10), 400)
+        for args in ((Decimal(300), 11), (Decimal(300), 9, 2), (Decimal(0), 5)):
+            self.assertIsNone(lift_stats.e1rm(*args))
+
+    def test_records_follow_the_log(self):
+        w = self.workout("Upper")
+        self.lift(w, "Bench", "2026-12-10 18:00", (500, 1, None, True), (135, 12), (185, 5))
+        top = self.lift(w, "bench press", "2026-12-18 18:00", (225, 1))
+        self.lift(w, "Paused bench press", "2026-12-18 18:00", (315, 3))     # a different lift: never merged
+        s = self.stats()
+        self.assertEqual(set(s), {"bench press", "Paused bench press"})
+        b = s["bench press"]
+        self.assertEqual((b.heaviest.weight, b.heaviest.reps, b.most_reps.reps, b.most_reps.weight), (225, 1, 12, 135))
+        self.assertEqual(b.best_e1rm, 225)
+        top.delete()                                                         # fixing the log fixes the record
+        self.assertEqual(self.stats()["Bench"].heaviest.weight, 185)
+
+    def test_typed_in_maxes(self):
+        self.lift(self.workout("Upper"), "Bench", "2026-12-10 18:00", (185, 5))
+        self.assertRedirects(self.post(("Bench press", "245.5", "2"), ("Skipped", "", ""), ("Squat", "0", "30")), reverse("maxes"))
+        self.assertEqual(ManualMax.objects.count(), 2)
+        r = self.client.get(reverse("maxes"))
+        self.assertContains(r, "245.5 lb × 2")
+        self.assertContains(r, "entered by you")
+        self.assertFalse(LiftEntry.objects.filter(exercise__name="Squat").exists())
+        m = ManualMax.objects.get(exercise__name="Bench press")
+        self.client.post(reverse("delete_max", args=[m.id]))
+        self.assertEqual(self.stats()["Bench"].heaviest.weight, 185)
+
+    def test_bad_input_saves_nothing(self):
+        ok = ("Bench", "100", "5")
+        cases = [dict(rows=[(n, w, r)]) for n, w, r in (("Bench", "-1", "5"), ("Bench", "2001", "5"), ("Bench", "NaN", "5"),
+                 ("Bench", "100", "0"), ("Bench", "100", "101"), ("Bench", "100", ""), ("Bench", "", "5"), ("", "100", "5"),
+                 ("Bench", "", ""), ("x" * 81, "100", "5"), ("a\0b", "100", "5"))]
+        cases += [dict(rows=[ok], date=d) for d in ("2026-12-27", "1900-01-01", "nope", "")]
+        cases += [dict(rows=[ok] * 21), dict(rows=[ok], **{"max-TOTAL_FORMS": "x"}), dict(rows=[ok, ("Row", "5", "")])]
+        for case in cases:
+            with self.subTest(case=str(case)[:80]):
+                rows = case.pop("rows")
+                self.assertContains(self.post(*rows, **case), 'role="alert"', status_code=400)
+        self.assertEqual(self.client.post(reverse("maxes"), {}).status_code, 400)
+        self.assertFalse(ManualMax.objects.exists())
+
+    def test_list_from_a_recent_split(self):
+        w = self.workout("Upper", "upper")
+        self.lift(w, "Bench", "2026-12-10 18:00", (185, 5))
+        self.lift(w, "bench press", "2026-12-18 18:00", (185, 5))
+        self.lift(w, "Ancient", "2026-06-01 18:00", (185, 5))
+        r = self.client.get(reverse("maxes"), {"split": "upper"})
+        self.assertEqual([f["exercise_name"].value() for f in r.context["formset"]], ["Bench"])
+        self.assertEqual(r.context["templates"], [("upper", "Upper")])
+        self.assertEqual(self.client.get(reverse("maxes"), {"split": "nope"}).status_code, 200)
+
+
+class ProgressTests(Phase2Case):
+    def page(self, name):
+        return self.client.get(reverse("exercise_progress", args=[Exercise.objects.get(user=self.user, name=name).id]))
+
+    def test_days_volume_and_charts(self):
+        w = self.workout("Upper")
+        self.lift(w, "Bench", "2026-12-10 18:00", (45, 10, None, True), (100, 10), (110, 5))
+        self.lift(w, "bench press", "2026-12-10 23:30", (90, 10))            # same local day, other spelling
+        self.lift(w, "Bench", "2026-12-18 18:00", (120, 12))
+        r = self.page("Bench")
+        st = r.context["stats"]
+        self.assertEqual([(s.date.day, s.top.weight, s.volume, s.e1rm and round(s.e1rm, 1)) for s in st.sessions],
+                         [(10, 110, 2450, Decimal("133.3")), (18, 120, 1440, None)])
+        self.assertEqual([c["title"] for c in r.context["charts"]], ["Top set", "Estimated one-rep max", "Volume (weight × reps)"])
+        self.assertContains(r, "478RMStrengthPrediction.pdf")
+        self.assertContains(r, "not medical advice")
+        self.assertRegex(r.content.decode(), r'<circle class="trend-dot" cx="[\d.]+" cy="[\d.]+"')
+
+    def test_bodyweight_and_never_logged(self):
+        self.lift(self.workout("Upper"), "Pull-up", "2026-12-18 18:00", (0, 9), (0, 7))
+        r = self.page("Pull-up")
+        self.assertEqual([(c["title"], c["last"]["text"]) for c in r.context["charts"]], [("Most reps in a set", "9 reps"), ("Total reps", "16 reps")])
+        Exercise.objects.create(user=self.user, name="New")
+        self.assertContains(self.page("New"), "Log this exercise")
+
+
+class CalendarTests(Phase2Case):
+    def get(self, **q):
+        return self.client.get(reverse("dashboard"), q)
+
+    def test_month_days_and_weekly_count(self):
+        w = self.workout("Upper", "upper")
+        self.lift(w, "Bench", "2026-12-18 23:30", (135, 8))                  # Friday here, Saturday in UTC
+        self.lift(w, "Row", "2026-12-16 07:00", (95, 8))
+        self.lift(w, "Curl", "2026-11-30 07:00", (35, 8))                    # shown in December's first week
+        r = self.get()
+        cal = r.context["cal"]
+        self.assertEqual((cal["chosen"], cal["days_trained"], cal["next"]), (_dt.date(2026, 12, 18), 2, None))
+        self.assertEqual([wk["count"] for wk in cal["weeks"]], [1, 0, 2, 0, 0])
+        self.assertEqual(cal["weeks"][0]["days"][0]["date"], _dt.date(2026, 11, 30))    # Monday first
+        self.assertContains(r, "135 × 8")
+        self.assertNotContains(r, "95 × 8")
+        r = self.get(day="2026-12-16")
+        self.assertContains(r, "95 × 8")
+        self.assertContains(r, 'aria-current="date"', count=1)
+        self.assertEqual(self.get(day="2026-11-30").context["cal"]["first"], _dt.date(2026, 11, 1))
+        self.assertContains(self.get(month="2026-10"), "No lifts logged this month")
+
+    def test_bad_dates_show_this_month(self):
+        for q in ({"month": "x"}, {"month": "2026-13"}, {"month": "0001-01"}, {"month": "9999-12"}, {"month": "2027-01"},
+                  {"day": "2026-02-30"}, {"day": "9999-12-31"}, {"day": "0001-01-01"}, {"day": "2026-12-27"}, {"month": "a\0"}):
+            r = self.get(**q)
+            self.assertEqual((r.status_code, r.context["cal"]["first"]), (200, _dt.date(2026, 12, 1)), q)
+
+    def test_same_moment_lands_on_each_users_own_day(self):
+        self.lift(self.workout("Upper"), "Bench", "2026-12-18 23:30", (135, 8))
+        self.user.profile.timezone = "Asia/Tokyo"
+        self.user.profile.save()
+        self.assertEqual(self.get().context["cal"]["chosen"], _dt.date(2026, 12, 19))
+
+
+class Phase2AccessTests(Phase2Case):
+    def test_others_get_404_and_guests_log_in(self):
+        theirs = self.workout("Theirs", "upper", self.other)
+        e = self.lift(theirs, "Secret lift", "2026-12-18 18:00", (777, 3))
+        m = ManualMax.objects.create(user=self.other, exercise=e.exercise, weight=888, reps=1, date=_dt.date(2026, 1, 1))
+        own = [("post", reverse(n, args=[theirs.id])) for n in ("copy_into", "set_split")]
+        own += [("post", reverse("delete_max", args=[m.id])), ("get", reverse("exercise_progress", args=[e.exercise_id]))]
+        shared = [("get", reverse("maxes")), ("get", reverse("dashboard")), ("post", reverse("copy_split"))]
+        for method, url in own:
+            self.assertEqual(getattr(self.client, method)(url, {"split": "chest"}).status_code, 404, url)
+        for method, url in shared:
+            r = getattr(self.client, method)(url, {"split": "upper"}, follow=True)
+            for hidden in ("Secret lift", "777", "888"):
+                self.assertNotContains(r, hidden)
+        for url in [u for m_, u in own[:3]] + [reverse("copy_split")]:
+            self.assertEqual(self.client.get(url).status_code, 405)
+        self.client.logout()
+        for method, url in own + shared:
+            self.assertIn(reverse("login"), getattr(self.client, method)(url).url)
+        theirs.refresh_from_db()
+        self.assertEqual((theirs.split, ManualMax.objects.count(), theirs.plan.count()), ("upper", 1, 0))
+
+
+class BackupTests(TransactionTestCase):
+    def setUp(self):
+        type(self).databases = {"default", "backup_target", "backup_live", "sqlite_source"}
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = pathlib.Path(folder.name) / "backups"
+
+    def fill(self):
+        user = User.objects.create_user("backup", password="x")
+        w = Workout.objects.create(user=user, name="Upper", split="upper")
+        e = LiftEntry.objects.log(user=user, workout=w, exercise=Exercise.objects.create(user=user, name="Row"),
+                                  sets=[{"weight": Decimal("132.25"), "reps": 8, "rir": 2}, {"weight": Decimal("95"), "reps": 5}])
+        LiftEntry.objects.filter(pk=e.pk).update(logged_at=at("2025-02-03 05:06"))
+        ManualMax.objects.create(user=user, exercise=e.exercise, weight=200, reps=1, date=_dt.date(2024, 1, 2))
+
+    def everything(self):
+        return {m.__name__: dbcopy.rows(m, "default") for m in dbcopy.models()}
+
+    def test_round_trip(self):
+        self.fill()
+        before, out = self.everything(), io.StringIO()
+        call_command("backup_data", local=True, folder=self.folder, stdout=out)
+        self.assertEqual(self.everything(), before)
+        (path,) = self.folder.iterdir()                      # one finished file, no leftovers
+        self.assertIn(str(path), out.getvalue())
+        self.assertEqual((path.stat().st_mode & 0o777, self.folder.stat().st_mode & 0o777), (0o600, 0o700))
+        User.objects.all().delete()
+        KnowledgeChunk.objects.all().delete()
+        call_command("import_sqlite", str(path), stdout=out)
+        self.assertEqual(self.everything(), before)
+
+    def test_backs_up_a_database_from_before_an_update(self):
+        self.addCleanup(lambda: call_command("migrate", verbosity=0))
+        self.fill()
+        lifts = dbcopy.rows(LiftSet, "default")
+        call_command("migrate", "tracker", "0010", verbosity=0)
+        call_command("backup_data", local=True, folder=self.folder, stdout=io.StringIO())
+        call_command("migrate", verbosity=0)
+        User.objects.all().delete()
+        KnowledgeChunk.objects.all().delete()
+        call_command("import_sqlite", str(next(self.folder.iterdir())), stdout=io.StringIO())
+        self.assertEqual(dbcopy.rows(LiftSet, "default"), lifts)
+        self.assertEqual(Workout.objects.get().split, "upper")               # filled in again from the name
+
+    def test_a_copy_that_differs_is_not_kept(self):
+        self.fill()
+        with mock.patch("tracker.dbcopy.rows", side_effect=lambda model, alias: [alias]):
+            with self.assertRaisesMessage(CommandError, "doesn't match"):
+                call_command("backup_data", local=True, folder=self.folder, stdout=io.StringIO())
+        self.assertEqual(list(self.folder.iterdir()), [])
+
+    def test_never_replaces_a_backup(self):
+        with mock.patch("django.utils.timezone.now", return_value=at("2026-12-26 12:00")):
+            call_command("backup_data", local=True, folder=self.folder, stdout=io.StringIO())
+            with self.assertRaisesMessage(CommandError, "already exists"):
+                call_command("backup_data", local=True, folder=self.folder, stdout=io.StringIO())
+
+    def test_bad_address_never_shows_the_password(self):
+        for url in ("mysql://u:hunter2@h/db", "postgresql://u:hunter2@127.0.0.1:1/x"):
+            with mock.patch.dict("os.environ", {"DATABASE_URL": url}), self.assertRaises(CommandError) as e:
+                call_command("backup_data", folder=self.folder, stdout=io.StringIO())
+            self.assertNotIn("hunter2", str(e.exception))
+
+    def test_placeholder_asks_for_the_password_separately(self):
+        with mock.patch("getpass.getpass", side_effect=["postgresql://u:[YOUR-PASSWORD]@h:6543/db", "p@ss/word"]), \
+                mock.patch.dict("os.environ"):
+            os.environ.pop("DATABASE_URL", None)
+            self.assertEqual(database.from_url(backup_data.ask_for_address())["PASSWORD"], "p@ss/word")

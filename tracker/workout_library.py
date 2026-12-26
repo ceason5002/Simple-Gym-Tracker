@@ -153,6 +153,17 @@ def match_exercise(name: str):
     return best[1] if best else None
 
 
+def library_id_for(name: str) -> str:
+    """The library id only when the name or an alias matches exactly; "" otherwise. "Paused bench press" is not the
+    bench press here, so records of different lifts never mix (match_exercise is looser)."""
+    return _ALIAS_INDEX.get(norm(name), "")
+
+
+def exact_key(name: str) -> str:
+    """Groups spellings of the same exercise: "Bench", "bench press"."""
+    return library_id_for(name) or "custom:" + (norm(name) or name.strip().lower())
+
+
 def alternatives(ex_id: str, limit: int = 2):
     """Other exercises with the same primary muscle, for swapping out a stalled lift."""
     primary = EXERCISES[ex_id]["primary"]

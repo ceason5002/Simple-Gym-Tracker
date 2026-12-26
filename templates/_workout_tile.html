@@ -1,0 +1,5 @@
+<li>
+  <a class="tile" href="{% url 'workout_detail' workout.id %}">
+    <span class="tile-name">{{ workout.name }}{% if workout.split and workout.get_split_display|lower not in workout.name|lower %}<small>{{ workout.get_split_display }}</small>{% endif %}</span><span class="arrow" aria-hidden="true">→</span>
+  </a>
+</li>

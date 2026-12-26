@@ -3,9 +3,16 @@ from itertools import groupby
 from django.db import models, transaction
 from django.contrib.auth.models import User
 
+SPLITS = [
+    ("upper", "Upper"), ("lower", "Lower"), ("push", "Push"), ("pull", "Pull"), ("legs", "Legs"), ("chest", "Chest"),
+    ("back", "Back"), ("shoulders", "Shoulders"), ("arms", "Arms"), ("full_body", "Full body"),
+]
+
+
 class Workout(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="workouts")
     name = models.CharField(max_length=80)
+    split = models.CharField(max_length=12, choices=SPLITS, blank=True)     # blank = none; see splits.py
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -99,6 +106,19 @@ class LiftSet(models.Model):
     def weight_text(self):
         """Weight without padding zeros: 450.00 -> "450", 132.50 -> "132.5"."""
         return f"{self.weight.normalize():f}"
+
+class ManualMax(models.Model):
+    """A best lift the user typed in, for example from before they used the app. Logged lifts are never stored here."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="manual_maxes")
+    exercise = models.ForeignKey(Exercise, on_delete=models.CASCADE, related_name="manual_maxes")
+    weight = models.DecimalField(max_digits=6, decimal_places=2)
+    reps = models.PositiveIntegerField()
+    date = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-id"]
+
 
 class Profile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
@@ -210,7 +230,7 @@ class PlannedExercise(models.Model):
     name = models.CharField(max_length=80)
     sets = models.PositiveSmallIntegerField(default=3)
     reps = models.CharField(max_length=12, default="8-12")
-    suggested_weight = models.DecimalField(max_digits=6, decimal_places=1, null=True, blank=True)
+    suggested_weight = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
     note = models.CharField(max_length=140, blank=True)
     order = models.PositiveSmallIntegerField(default=0)
 
