@@ -38,9 +38,22 @@ Import the GitHub repository. Before the first deploy, add these environment var
 
 ## 4. Later updates
 
+The live site is published from the `v2` branch. Make a backup before every update (see Backups).
+
 A push deploys the code but does not migrate the database. When a change has migrations, run them first from the Mac:
 repeat step 2 with `python manage.py migrate` (and `ingest_knowledge` after editing the coach docs) instead of
 `import_sqlite`.
+
+## Backups
+
+```bash
+python manage.py backup_data
+```
+
+Paste the **Transaction pooler** address from Supabase as it is shown, then type the database password. Both stay hidden.
+It saves a dated file in `~/Vitality backups` after checking every row, and only reads from the live database. Run it
+weekly and before each update. The files contain every account, so keep them private. To restore one, load it into an
+empty database with `import_sqlite` (step 2).
 
 ## Safety
 

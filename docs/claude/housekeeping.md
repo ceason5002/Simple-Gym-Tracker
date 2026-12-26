@@ -29,7 +29,8 @@ unless Chris asks (see `playbooks/rename-to-vitality.md`).
 ```
 config/              settings.py, urls.py (includes tracker.urls), wsgi.py
 tracker/
-  models.py          Workout, Exercise, LiftEntry + LiftSet, Profile, nutrition models, PlannedExercise, VideoCache
+  models.py          Workout, Exercise, LiftEntry + LiftSet, Profile, nutrition models, PlannedExercise, VideoCache,
+                     ManualMax
   views.py           auth, lifts dashboard, workouts, theme settings
   forms.py           sign-up, workout and lift forms (the nutrition form lives in nutrition_views.py)
   signals.py         creates a Profile for each new user
@@ -42,6 +43,9 @@ tracker/
   nutrition_views.py NutrientAI pages + JSON API
   coach.py           progression logic, next-day picking, weekly volume, YouTube video fetch
   workout_library.py EXERCISES, GROUPS, PROGRAMS, alias matching
+  splits.py          split names, finding the last day of a split, Copy from last time
+  lift_stats.py      records, estimated one-rep max, progress charts, month calendar (all computed, never stored)
+  lifts_views.py     copy, maxes and exercise progress pages
   evidence.py        STUDIES + EXERCISE_EVIDENCE (verified research citations)
   suggestions_views.py  Suggested workouts pages + API
   assistant.py       coach chat: knowledge passages, BM25 search, Groq call with the tool loop
@@ -50,19 +54,23 @@ tracker/
   coach_tools.py     tools the coach can call: schemas, argument checks, guest/user allowlist
   knowledge.py       splits docs/coach_knowledge/*.md into passages and syncs KnowledgeChunk rows
   management/commands/ingest_knowledge.py   runs knowledge.load_dir() + sync()
+  dbcopy.py          copies tables between databases and verifies every row (import_sqlite, backup_data)
+  templatetags/lifts.py  `lb` weight filter
+  management/commands/backup_data.py        saves the live database as a dated, verified SQLite file on the Mac
   management/commands/import_sqlite.py      copies a SQLite file into an empty Postgres and verifies every row
   context_processors.py theme_vars (injects theme CSS tokens)
   tests.py           all tests
   urls.py            every route
 templates/           base.html + page templates + partials (_exercise_row.html, _video_sheet.html, _coach_chat.html,
-                     _set_rows.html, _set_row.html, _lift_rows.html, _lift_errors.html), 404.html
+                     _set_rows.html, _set_row.html, _lift_rows.html, _lift_errors.html, _calendar.html, _trend_chart.html, _record_facts.html,
+                     _workout_tile.html, _one_rep_max_note.html), 404.html
   nutrition/         dashboard.html, settings.html
 static/              styles.css, per-feature css/js (nutrition.*, nutrition-settings.css,
                      suggestions.*, theme.*, coach.*, landing.css, dumbbell.js,
-                     stepper.js, set-rows.js), favicon.svg + favicon.png
+                     stepper.js, set-rows.js, lifts.css, trend.js), favicon.svg + favicon.png
 docs/coach_knowledge/  coach knowledge docs (markdown, split by "## " heading)
-DEPLOY_PYTHONANYWHERE.md   primary hosting guide
-DEPLOY_VERCEL.md     Vercel + Supabase guide; vercel.json picks the region next to the database
+DEPLOY_PYTHONANYWHERE.md   fallback hosting guide
+DEPLOY_VERCEL.md     guide for the live site (Vercel + Supabase); vercel.json picks the region next to the database
 build.sh             Render build script (secondary host; free tier wipes SQLite)
 ```
 
@@ -101,6 +109,7 @@ python manage.py migrate
 python manage.py runserver
 python manage.py test tracker
 python manage.py createcachetable   # once per database (rate limits use the database cache)
+python manage.py backup_data        # verified copy of the live database; run weekly and before each release
 python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on deploy
 ```
 
@@ -119,6 +128,9 @@ python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on d
 - **Lifts are stored per set.** A `LiftEntry` is one exercise in one workout; its weights and reps are `LiftSet`
   rows (`entry.sets`). Create with `LiftEntry.objects.log(...)`, change with `entry.replace_sets(...)`, and loop over
   `LiftEntry.objects.with_sets(user=...)`. Progress and volume use `entry.working_sets()`, which skips warm-ups.
+- **Records are worked out from the log, not stored.** Only maxes the user types in are saved (`ManualMax`).
+  Group exercises for records with `workout_library.exact_key()`; `match_exercise()` is looser and is for suggestions.
+- **Weeks start on Monday** everywhere the app counts training days.
 - **Changes only happen on POST.** That includes logging out.
 - **Validate on the server** with explicit ranges and max lengths, even when the front end validates too.
 - **No hard-coded colors in CSS.** Use the theme tokens (`--bg`, `--card`, `--text`, `--muted`,
@@ -175,4 +187,7 @@ Keep this list current. Remove items when resolved.
   the browser tab. The older `vitality_logo.png` / `vitality_wordmark.png` files are not in the repo.
 - `LiftEntry.legacy_weight/legacy_reps/legacy_sets` are an unused safety copy from migration 0010. Remove them in a
   new migration once the per-set version has run well on the live site.
+- Live since 2026-12-26 on Vercel (`vitality-lifts.vercel.app`; `simple-gym-tracker-pearl.vercel.app` also works) with
+  Supabase. Vercel publishes the `v2` branch, so pushing `v2` updates the live site. PythonAnywhere is a fallback copy.
+- The Vercel variables also apply to Preview, so don't push other branches until Chris unticks Preview.
 - There is no password reset yet. It waits for the V2 Phase 7 sign-in decision.
