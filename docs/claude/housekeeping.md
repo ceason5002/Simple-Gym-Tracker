@@ -7,8 +7,8 @@ out of date with the code, trust the code, tell Chris, and update this file in t
 
 Vitality (formerly "Simple Gym Tracker"): a Django web app for logging lifts, getting suggested workouts backed by
 published research, and tracking food, macros, and water (the "NutrientAI" section). An AI coach
-chatbox (the "Vitality coach") uses Groq's free tier with BM25 retrieval and tool calling. It is on the
-`vitality` branch, not on `main` yet.
+chatbox (the "Vitality coach") uses Groq's free tier with BM25 retrieval and tool calling. It is on
+`main` (merged in PR #1).
 
 Naming: the user-facing name is **Vitality**. The repo, the server folder (`Simple-Gym-Tracker`),
 and the Django names (`config`, `tracker`) keep their old names on purpose. Don't rename them
@@ -33,6 +33,8 @@ tracker/
   forms.py           sign-up, workout and lift forms (the nutrition form lives in nutrition_views.py)
   signals.py         creates a Profile for each new user
   admin.py           admin registrations
+  login_limit.py     login rate limit: auth backend + signals, covers the login page and /admin/
+  timezones.py       middleware that switches to the user's saved time zone; list of valid names
   theme.py           preset themes, custom-theme validation (hex + contrast), token building
   nutrition.py       NutrientAI logic: targets (TDEE), USDA + Open Food Facts lookups
   nutrition_views.py NutrientAI pages + JSON API
@@ -49,10 +51,11 @@ tracker/
   context_processors.py theme_vars (injects theme CSS tokens)
   tests.py           all tests
   urls.py            every route
-templates/           base.html + page templates + partials (_exercise_row.html, _video_sheet.html, _coach_chat.html)
+templates/           base.html + page templates + partials (_exercise_row.html, _video_sheet.html, _coach_chat.html), 404.html
   nutrition/         dashboard.html, settings.html
 static/              styles.css, per-feature css/js (nutrition.*, nutrition-settings.css,
-                     suggestions.*, theme.*, coach.*, landing.css, dumbbell.js)
+                     suggestions.*, theme.*, coach.*, landing.css, dumbbell.js,
+                     stepper.js), favicon.svg + favicon.png
 docs/coach_knowledge/  coach knowledge docs (markdown, split by "## " heading)
 DEPLOY_PYTHONANYWHERE.md   primary hosting guide
 build.sh             Render build script (secondary host; free tier wipes SQLite)
@@ -105,6 +108,9 @@ python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on d
   coach chat endpoint, which limits guests to the shared tools and tighter rate limits).
 - **JSON endpoints** return `{"error": "..."}` with a 4xx status on failure. See the
   json-api-endpoint playbook.
+- **"Today" is the user's day.** Use `timezone.localdate()` / `timezone.localtime()`; the middleware in
+  `timezones.py` has already switched to the user's zone. Never use `date.today()` or `datetime.now()`.
+- **Changes only happen on POST.** That includes logging out.
 - **Validate on the server** with explicit ranges and max lengths, even when the front end validates too.
 - **No hard-coded colors in CSS.** Use the theme tokens (`--bg`, `--card`, `--text`, `--muted`,
   `--accent`, `--border` and the derived ones). Respect `prefers-reduced-motion`.
@@ -157,5 +163,8 @@ Keep this list current. Remove items when resolved.
 - All coach knowledge docs are DRAFT. Draft passages are only retrieved when `DJANGO_DEBUG=1`, so on
   the live site the coach uses only app data and `evidence.py` studies until Chris reviews the docs.
 - `psycopg2-binary` is in requirements but the app uses SQLite.
-- Vitality logo files (`vitality_logo.png`, `vitality_wordmark.png`) are not in the repo yet. The nav
-  still uses the inline dumbbell SVG and there is no favicon. See `playbooks/rename-to-vitality.md` Phase 2.
+- The logo is the dumbbell mark (Chris confirmed on 2026-12-26): inline SVG in the nav, `static/favicon.*` for
+  the browser tab. The older `vitality_logo.png` / `vitality_wordmark.png` files are not in the repo.
+- There is no password reset yet. It waits for the V2 Phase 7 sign-in decision.
+- The coach's hourly limits reset too early: `_bump` in `assistant_views.py` uses `cache.incr()`, which resets the
+  counter's expiry to the 5-minute cache default, so a count is forgotten 5 minutes after the last question.

@@ -218,6 +218,7 @@ input:focus, select:focus{
 /* Add-lift form: exercise on its own row until there is room for four columns with steppers */
 .lift-row{display:grid; grid-template-columns:1fr; gap:0 12px}
 .lift-row .field{margin:0 0 14px; min-width:0}
+.lift-row > p input{min-height:52px}
 @media(min-width:600px){ .lift-row{grid-template-columns:repeat(3, 1fr)} .lift-row > p{grid-column:1 / -1} }
 @media(min-width:900px){ .lift-row{grid-template-columns:1.4fr 1fr 1fr 1fr} .lift-row > p{grid-column:auto} }
 
