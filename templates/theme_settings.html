@@ -5,9 +5,22 @@
 {% block content %}
 <div class="t-wrap">
   <div class="reveal" style="margin-top:32px">
-    <span class="eyebrow"><span class="dot"></span>Settings</span>
-    <h1>Theme</h1>
+    <span class="eyebrow"><span class="dot"></span>Your account</span>
+    <h1>Settings</h1>
   </div>
+
+  <form method="post" action="{% url 'set_timezone' %}" class="card reveal" aria-labelledby="tz-title">
+    {% csrf_token %}
+    <h2 id="tz-title">Time zone</h2>
+    <p><label for="tz">Decides when your day starts and ends</label>
+      <select id="tz" name="timezone">
+        {% for value, label in timezones %}<option value="{{ value }}"{% if value == current_timezone %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </p>
+    <button type="submit" style="width:auto">Save time zone</button>
+  </form>
+
+  <h2 class="reveal" style="margin:28px 0 12px">Theme</h2>
 
   <div class="t-tabs reveal" role="tablist" data-active="{{ tab }}">
     <span class="t-tab-ind" aria-hidden="true"></span>

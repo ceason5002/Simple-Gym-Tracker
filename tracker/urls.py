@@ -12,6 +12,7 @@ urlpatterns = [
     path("workouts/<int:workout_id>/", views.workout_detail, name="workout_detail"),
     path("entries/add/", views.add_entry, name="add_entry"),
     path("settings/theme/", views.theme_settings, name="theme_settings"),
+    path("settings/timezone/", views.set_timezone, name="set_timezone"),
 
     # Suggested workouts
     path("suggestions/", sv.suggestions, name="suggestions"),

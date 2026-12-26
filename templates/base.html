@@ -33,7 +33,7 @@
     </a>
     <div class="nav-links">
       {% if user.is_authenticated %}
-        <a class="pill ghost" href="{% url 'theme_settings' %}">Theme</a>
+        <a class="pill ghost" href="{% url 'theme_settings' %}">Settings</a>
         <a class="pill{% if request.resolver_match.url_name == 'dashboard' %} is-active{% endif %}" href="{% url 'dashboard' %}">Lifts</a>
         <a class="pill{% if 'nutrition' in request.resolver_match.url_name %} is-active{% endif %}" href="{% url 'nutrition' %}">NutrientAI</a>
         <form class="nav-logout" method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="pill">Logout</button></form>

@@ -7,8 +7,13 @@
       {% csrf_token %}
       <p><label for="id_username">Username</label><input id="id_username" name="username" autocomplete="username" /></p>
       <p><label for="id_password">Password</label><input id="id_password" name="password" type="password" autocomplete="current-password" /></p>
+      <input type="hidden" name="timezone" id="id_timezone">
       <button type="submit">Login</button>
     </form>
+    <script>
+      // First login only: remember this device's time zone so "today" is right
+      try { document.getElementById("id_timezone").value = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+    </script>
     <p class="form-foot muted">No account? <a href="{% url 'signup' %}">Sign up</a></p>
   </div>
 {% endblock %}

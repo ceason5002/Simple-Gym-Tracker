@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -6,7 +7,7 @@ from django.views.decorators.http import require_POST
 
 from .models import Workout, Exercise, LiftEntry
 from .forms import WorkoutForm, LiftEntryForm, SignUpForm
-from . import evidence
+from . import evidence, timezones
 from .login_limit import is_blocked
 from .workout_library import norm
 from .theme import THEMES, CUSTOM_DEFAULT, CUSTOM_FIELDS, STARTERS, clean_custom
@@ -27,6 +28,14 @@ def signup_view(request):
     return render(request, "signup.html", {"form": form})
 
 
+def _save_detected_timezone(user, name):
+    """Use the browser's time zone the first time only; after that the user's own setting wins."""
+    name = timezones.clean(name)
+    if name and not user.profile.timezone:
+        user.profile.timezone = name
+        user.profile.save(update_fields=["timezone"])
+
+
 def login_view(request):
     if request.method == "POST":
         username = request.POST.get("username", "")
@@ -37,6 +46,7 @@ def login_view(request):
         user = authenticate(request, username=username, password=password)
         if user is not None:
             login(request, user)
+            _save_detected_timezone(user, request.POST.get("timezone"))
             return redirect("dashboard")
         messages.error(request, "Invalid username or password.")
     return render(request, "login.html")
@@ -127,9 +137,34 @@ def add_entry(request):
     return redirect("workout_detail", workout_id=workout.id)
 
 @login_required
+@require_POST
+def set_timezone(request):
+    name = timezones.clean(request.POST.get("timezone"))
+    if not name:
+        messages.error(request, "Pick a time zone from the list.")
+        return _settings_page(request, status=400)
+    request.user.profile.timezone = name
+    request.user.profile.save(update_fields=["timezone"])
+    messages.success(request, "Time zone saved.")
+    return redirect("theme_settings")
+
+
+def _settings_page(request, status=200, **changes):
+    profile = request.user.profile
+    current = profile.timezone or settings.TIME_ZONE
+    return render(request, "theme_settings.html", {
+        "themes": THEMES, "custom": profile.custom_theme or dict(CUSTOM_DEFAULT), "starters": STARTERS,
+        "tab": "custom" if profile.theme == "custom" else "presets",
+        "current_timezone": current,
+        # keep an older saved name (such as "US/Eastern") selectable
+        "timezones": [(n, n.replace("_", " ")) for n in sorted({*timezones.CHOICES, current})],
+        **changes,
+    }, status=status)
+
+
+@login_required
 def theme_settings(request):
     profile = request.user.profile
-    custom = profile.custom_theme if profile.custom_theme else dict(CUSTOM_DEFAULT)
     if request.method == "POST":
         theme = request.POST.get("theme", "dark_gray")
         if theme == "custom":
@@ -137,10 +172,8 @@ def theme_settings(request):
                 custom = clean_custom({f: request.POST.get(f) for f in CUSTOM_FIELDS})
             except ValueError as e:
                 messages.error(request, str(e))
-                return render(request, "theme_settings.html", {
-                    "themes": THEMES, "custom": {f: request.POST.get(f, "") for f in CUSTOM_FIELDS},
-                    "starters": STARTERS, "tab": "custom",
-                }, status=400)
+                return _settings_page(request, status=400, tab="custom",
+                                      custom={f: request.POST.get(f, "") for f in CUSTOM_FIELDS})
             profile.custom_theme = custom
             profile.theme = "custom"
             profile.save()
@@ -150,7 +183,4 @@ def theme_settings(request):
             profile.save()
             messages.success(request, "Theme updated.")
         return redirect("theme_settings")
-    return render(request, "theme_settings.html", {
-        "themes": THEMES, "custom": custom, "starters": STARTERS,
-        "tab": "custom" if profile.theme == "custom" else "presets",
-    })
+    return _settings_page(request)

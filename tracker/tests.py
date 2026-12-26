@@ -11,7 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from . import login_limit, nutrition
-from .models import FoodLogEntry, NutritionProfile, SavedFood, WaterLog
+from .models import FoodLogEntry, NutritionProfile, Profile, SavedFood, WaterLog
 
 
 class TargetsTests(TestCase):
@@ -991,3 +991,65 @@ class PolishTests(TestCase):
             r = self.client.get("/no-such-page/")
             self.assertContains(r, "Page not found", status_code=404)
             self.assertContains(r, "favicon.svg", status_code=404)
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class TimezoneTests(TestCase):
+    # 03:00 UTC on 10 March: still 9 March in Chicago and Los Angeles, already 10 March in Tokyo
+    NOW = _dt.datetime(2026, 3, 10, 3, 0, tzinfo=_dt.timezone.utc)
+
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user("tz", password="right-pw-1")
+
+    def zone(self):
+        return Profile.objects.get(user=self.user).timezone
+
+    def today(self):
+        with mock.patch("django.utils.timezone.now", return_value=self.NOW):
+            return self.client.get(reverse("nutrition_api_day")).json()["date"]
+
+    def test_today_follows_the_user(self):
+        self.client.force_login(self.user)
+        self.assertEqual(self.today(), "2026-03-09")          # none saved: site default
+        self.client.post(reverse("set_timezone"), {"timezone": "Asia/Tokyo"})
+        self.assertEqual(self.today(), "2026-03-10")
+        self.assertEqual(timezone.get_current_timezone_name(), "America/Chicago")   # nothing leaks between requests
+
+    def test_lift_dates_follow_the_user(self):
+        self.client.force_login(self.user)
+        w = Workout.objects.create(user=self.user, name="W")
+        e = LiftEntry.objects.create(user=self.user, workout=w, weight=100, reps=5, sets=3,
+                                     exercise=Exercise.objects.create(user=self.user, name="Squat"))
+        LiftEntry.objects.filter(id=e.id).update(logged_at=self.NOW)
+        self.assertContains(self.client.get(reverse("workout_detail", args=[w.id])), "Mar 09, 2026")
+        Profile.objects.filter(user=self.user).update(timezone="Asia/Tokyo")
+        self.assertContains(self.client.get(reverse("workout_detail", args=[w.id])), "Mar 10, 2026")
+
+    def test_login_saves_browser_zone_once(self):
+        def login(zone):
+            self.client.post(reverse("login"), {"username": "tz", "password": "right-pw-1", "timezone": zone})
+        login("Not/AZone")
+        self.assertEqual(self.zone(), "")
+        login("Europe/Paris")
+        self.assertEqual(self.zone(), "Europe/Paris")
+        login("Asia/Tokyo")
+        self.assertEqual(self.zone(), "Europe/Paris")
+
+    def test_setting_rejects_unknown_zones(self):
+        self.client.force_login(self.user)
+        for bad in ("", "Mars/Base", "../../etc/passwd"):
+            self.assertEqual(self.client.post(reverse("set_timezone"), {"timezone": bad}).status_code, 400)
+        self.assertEqual(self.zone(), "")
+
+    def test_only_changes_own_zone_and_needs_login(self):
+        other = User.objects.create_user("tz2", password="x")
+        self.assertEqual(self.client.post(reverse("set_timezone"), {"timezone": "Asia/Tokyo"}).status_code, 302)
+        self.client.force_login(other)
+        self.client.post(reverse("set_timezone"), {"timezone": "Asia/Tokyo"})
+        self.assertEqual(self.zone(), "")
+
+    def test_unknown_saved_zone_falls_back(self):
+        Profile.objects.filter(user=self.user).update(timezone="Gone/Zone")
+        self.client.force_login(self.user)
+        self.assertEqual(self.today(), "2026-03-09")

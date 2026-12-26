@@ -43,6 +43,7 @@ class Profile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
     theme = models.CharField(max_length=30, default="dark_gray")
     custom_theme = models.JSONField(default=dict, blank=True)   # {bg, card, text, accent}, see theme.clean_custom
+    timezone = models.CharField(max_length=64, blank=True)   # e.g. "America/New_York"; blank = settings.TIME_ZONE
     active_program = models.CharField(max_length=30, default="ppl")   # key in workout_library.PROGRAMS
 
     def __str__(self):
