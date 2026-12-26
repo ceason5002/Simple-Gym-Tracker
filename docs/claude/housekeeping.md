@@ -28,7 +28,7 @@ unless Chris asks (see `playbooks/rename-to-vitality.md`).
 ```
 config/              settings.py, urls.py (includes tracker.urls), wsgi.py
 tracker/
-  models.py          Workout, Exercise, LiftEntry, Profile, nutrition models, PlannedExercise, VideoCache
+  models.py          Workout, Exercise, LiftEntry + LiftSet, Profile, nutrition models, PlannedExercise, VideoCache
   views.py           auth, lifts dashboard, workouts, theme settings
   forms.py           sign-up, workout and lift forms (the nutrition form lives in nutrition_views.py)
   signals.py         creates a Profile for each new user
@@ -51,11 +51,12 @@ tracker/
   context_processors.py theme_vars (injects theme CSS tokens)
   tests.py           all tests
   urls.py            every route
-templates/           base.html + page templates + partials (_exercise_row.html, _video_sheet.html, _coach_chat.html), 404.html
+templates/           base.html + page templates + partials (_exercise_row.html, _video_sheet.html, _coach_chat.html,
+                     _set_rows.html, _set_row.html, _lift_rows.html, _lift_errors.html), 404.html
   nutrition/         dashboard.html, settings.html
 static/              styles.css, per-feature css/js (nutrition.*, nutrition-settings.css,
                      suggestions.*, theme.*, coach.*, landing.css, dumbbell.js,
-                     stepper.js), favicon.svg + favicon.png
+                     stepper.js, set-rows.js), favicon.svg + favicon.png
 docs/coach_knowledge/  coach knowledge docs (markdown, split by "## " heading)
 DEPLOY_PYTHONANYWHERE.md   primary hosting guide
 build.sh             Render build script (secondary host; free tier wipes SQLite)
@@ -110,6 +111,9 @@ python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on d
   json-api-endpoint playbook.
 - **"Today" is the user's day.** Use `timezone.localdate()` / `timezone.localtime()`; the middleware in
   `timezones.py` has already switched to the user's zone. Never use `date.today()` or `datetime.now()`.
+- **Lifts are stored per set.** A `LiftEntry` is one exercise in one workout; its weights and reps are `LiftSet`
+  rows (`entry.sets`). Create with `LiftEntry.objects.log(...)`, change with `entry.replace_sets(...)`, and loop over
+  `LiftEntry.objects.with_sets(user=...)`. Progress and volume use `entry.working_sets()`, which skips warm-ups.
 - **Changes only happen on POST.** That includes logging out.
 - **Validate on the server** with explicit ranges and max lengths, even when the front end validates too.
 - **No hard-coded colors in CSS.** Use the theme tokens (`--bg`, `--card`, `--text`, `--muted`,
@@ -165,4 +169,6 @@ Keep this list current. Remove items when resolved.
 - `psycopg2-binary` is in requirements but the app uses SQLite.
 - The logo is the dumbbell mark (Chris confirmed on 2026-12-26): inline SVG in the nav, `static/favicon.*` for
   the browser tab. The older `vitality_logo.png` / `vitality_wordmark.png` files are not in the repo.
+- `LiftEntry.legacy_weight/legacy_reps/legacy_sets` are an unused safety copy from migration 0010. Remove them in a
+  new migration once the per-set version has run well on the live site.
 - There is no password reset yet. It waits for the V2 Phase 7 sign-in decision.

@@ -17,6 +17,7 @@ cannot run these on the server. Prepare the change locally, then give Chris the 
 ```bash
 cd ~/Simple-Gym-Tracker
 source .venv/bin/activate
+cp db.sqlite3 ~/db-backup-$(date +%F).sqlite3    # before any migration
 git pull
 pip install -r requirements.txt
 python manage.py migrate
