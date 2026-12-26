@@ -47,9 +47,14 @@ class WorkoutForm(forms.ModelForm):
 # -------------------------
 # NEW LIFT ENTRY FORM
 # -------------------------
+# Sanity limits for one logged lift. Weight 0 is allowed for bodyweight exercises.
+MAX_WEIGHT_LB = 2000
+MAX_REPS = 100
+MAX_SETS = 20
+
+
 class LiftEntryForm(forms.Form):
-    workout_id = forms.IntegerField(widget=forms.HiddenInput)
-    exercise_name = forms.CharField(max_length=80)
-    weight = forms.DecimalField(max_digits=6, decimal_places=2)
-    reps = forms.IntegerField(min_value=1)
-    sets = forms.IntegerField(min_value=1, initial=3)
+    exercise_name = forms.CharField(label="Exercise", max_length=80)
+    weight = forms.DecimalField(min_value=0, max_value=MAX_WEIGHT_LB, max_digits=6, decimal_places=2)
+    reps = forms.IntegerField(min_value=1, max_value=MAX_REPS)
+    sets = forms.IntegerField(min_value=1, max_value=MAX_SETS, initial=3)

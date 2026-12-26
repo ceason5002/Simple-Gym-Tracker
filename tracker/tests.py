@@ -786,3 +786,86 @@ class IngestCommandTests(TestCase):
         self.assertTrue(KnowledgeChunk.objects.filter(source="training-splits.md").exists())
         call_command("ingest_knowledge", stdout=StringIO())
         self.assertEqual(KnowledgeChunk.objects.filter(source="training-splits.md", position=0).count(), 1)
+
+
+# ---------------------------------------------------------------------------
+# V2 phase 0
+# ---------------------------------------------------------------------------
+
+PLAIN_STATIC = {"staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}}
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class AddLiftTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("lifter", password="x")
+        self.client.force_login(self.user)
+        self.workout = Workout.objects.create(user=self.user, name="Upper")
+        self.good = {"workout_id": self.workout.id, "exercise_name": "Bench Press",
+                     "weight": "135", "reps": "8", "sets": "3"}
+
+    def add(self, **changes):
+        return self.client.post(reverse("add_entry"), {**self.good, **changes})
+
+    def test_good_entries_are_saved(self):
+        self.assertRedirects(self.add(), reverse("workout_detail", args=[self.workout.id]))
+        self.add(exercise_name="Pull-up", weight="0")
+        self.add(weight="2000", reps="100", sets="20")
+        self.assertEqual(LiftEntry.objects.filter(user=self.user).count(), 3)
+
+    def test_out_of_range_numbers_are_rejected(self):
+        for change in ({"weight": "-5"}, {"weight": "2000.5"}, {"weight": "NaN"}, {"weight": ""},
+                       {"reps": "0"}, {"reps": "101"}, {"reps": "1" + "0" * 30},
+                       {"sets": "0"}, {"sets": "21"}, {"sets": "1" + "0" * 30}, {"exercise_name": "  "}):
+            with self.subTest(change):
+                self.assertEqual(self.add(**change).status_code, 400)
+        self.assertFalse(LiftEntry.objects.exists())
+
+    def test_rejected_entry_keeps_what_was_typed(self):
+        r = self.add(exercise_name="Front Squat", reps="500")
+        self.assertContains(r, 'value="Front Squat"', status_code=400)
+        self.assertContains(r, 'value="500"', status_code=400)
+        self.assertContains(r, 'role="alert"', status_code=400)
+
+    def test_missing_or_bad_workout_id(self):
+        for bad in ("", "abc"):
+            self.assertEqual(self.add(workout_id=bad).status_code, 400)
+        body = dict(self.good)
+        del body["workout_id"]
+        self.assertEqual(self.client.post(reverse("add_entry"), body).status_code, 400)
+
+    def test_other_users_workout_is_404(self):
+        theirs = Workout.objects.create(user=User.objects.create_user("other", password="x"), name="Theirs")
+        self.assertEqual(self.add(workout_id=theirs.id).status_code, 404)
+        self.assertFalse(LiftEntry.objects.exists())
+
+    def test_login_required(self):
+        self.client.logout()
+        self.assertEqual(self.add().status_code, 302)
+        self.assertFalse(LiftEntry.objects.exists())
+
+
+class NutritionBadBodyTests(TestCase):
+    urls = ("nutrition_api_log_add", "nutrition_api_saved_add", "nutrition_api_water_add", "nutrition_api_water_undo")
+
+    def setUp(self):
+        self.user = User.objects.create_user("bad", password="x")
+        self.client.force_login(self.user)
+
+    def test_non_object_and_broken_json_get_400(self):
+        for name in self.urls:
+            for body in ("[1]", '"x"', "null", "5", "{", b"\xff\xfe\xfa", '{"date": "\\ud800"}'):
+                with self.subTest(name=name, body=body):
+                    r = self.client.post(reverse(name), body, content_type="application/json")
+                    self.assertEqual(r.status_code, 400)
+                    self.assertIn("error", r.json())
+        self.assertFalse(WaterLog.objects.exists())
+
+    def test_bad_date_is_not_logged_to_today(self):
+        food = {"name": "Egg", "calories": 70}
+        for date in (5, "nope", ["2026-01-01"]):
+            for name in ("nutrition_api_log_add", "nutrition_api_water_add", "nutrition_api_water_undo"):
+                r = self.client.post(reverse(name), json.dumps({"date": date, "food": food, "oz": 8}),
+                                     content_type="application/json")
+                self.assertEqual(r.status_code, 400)
+        self.assertFalse(WaterLog.objects.exists() or FoodLogEntry.objects.exists())

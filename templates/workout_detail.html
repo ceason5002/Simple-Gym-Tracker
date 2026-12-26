@@ -41,12 +41,17 @@
   <h2>Add Lift</h2>
   <form method="post" action="{% url 'add_entry' %}">
     {% csrf_token %}
-    {{ form.workout_id }}
+    <input type="hidden" name="workout_id" value="{{ workout.id }}">
+    {% if form.errors %}
+      <ul class="errorlist form-errors" role="alert">
+        {% for field in form %}{% for e in field.errors %}<li>{{ field.label }}: {{ e }}</li>{% endfor %}{% endfor %}
+      </ul>
+    {% endif %}
     <div class="form-row">
-      <p><label for="f_ex">Exercise</label><input id="f_ex" name="exercise_name" placeholder="Bench Press" required></p>
-      <p><label for="f_w">Weight</label><input id="f_w" type="number" step="0.5" name="weight" placeholder="135" required></p>
-      <p><label for="f_r">Reps</label><input id="f_r" type="number" name="reps" placeholder="8" required></p>
-      <p><label for="f_s">Sets</label><input id="f_s" type="number" name="sets" value="3"></p>
+      <p><label for="f_ex">Exercise</label><input id="f_ex" name="exercise_name" value="{{ form.exercise_name.value|default_if_none:'' }}" maxlength="80" placeholder="Bench Press" required></p>
+      <p><label for="f_w">Weight</label><input id="f_w" type="number" name="weight" value="{{ form.weight.value|default_if_none:'' }}" min="0" max="{{ form.fields.weight.max_value }}" step="0.5" placeholder="135" required></p>
+      <p><label for="f_r">Reps</label><input id="f_r" type="number" name="reps" value="{{ form.reps.value|default_if_none:'' }}" min="1" max="{{ form.fields.reps.max_value }}" placeholder="8" required></p>
+      <p><label for="f_s">Sets</label><input id="f_s" type="number" name="sets" value="{{ form.sets.value|default_if_none:'' }}" min="1" max="{{ form.fields.sets.max_value }}" required></p>
     </div>
     <button type="submit">Add Lift</button>
   </form>

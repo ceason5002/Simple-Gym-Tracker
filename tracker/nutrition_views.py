@@ -34,6 +34,16 @@ def _parse_date(value):
         return timezone.localdate()
 
 
+def _post_date(value):
+    """Date for a write: missing means today, but a bad one is an error (don't log to the wrong day)."""
+    if value in (None, ""):
+        return timezone.localdate()
+    try:
+        return dt.date.fromisoformat(value)
+    except (TypeError, ValueError):
+        raise ValueError("That date isn't valid.")
+
+
 def _dec(value, lo=Decimal("0"), hi=Decimal("100000")):
     try:
         d = Decimal(str(value))
@@ -67,10 +77,15 @@ def _clean_food(data):
 
 
 def _body(request):
+    """The request's JSON object. Raises ValueError (send it back as a 400) for anything else."""
     try:
-        return json.loads(request.body or b"{}")
-    except json.JSONDecodeError:
-        return {}
+        data = json.loads(request.body or b"{}")
+        json.dumps(data, ensure_ascii=False).encode()    # rejects broken Unicode the database can't store
+    except (ValueError, RecursionError):
+        raise ValueError("Bad request.")
+    if not isinstance(data, dict):
+        raise ValueError("Bad request.")
+    return data
 
 
 def _bad(msg, status=400):
@@ -205,14 +220,14 @@ def api_barcode(request, code):
 @login_required
 @require_POST
 def api_log_add(request):
-    data = _body(request)
     try:
+        data = _body(request)
         food = _clean_food(data.get("food"))
         servings = _dec(data.get("servings", 1), lo=Decimal("0.01"), hi=Decimal("100"))
+        date = _post_date(data.get("date"))
     except ValueError as e:
         return _bad(str(e))
     meal = data.get("meal") if data.get("meal") in MEALS else "snack"
-    date = _parse_date(data.get("date"))
     FoodLogEntry.objects.create(
         user=request.user, date=date, meal=meal, servings=servings,
         **{k: v for k, v in food.items() if not k.startswith("_")},
@@ -260,12 +275,12 @@ def api_saved_delete(request, food_id):
 @login_required
 @require_POST
 def api_water_add(request):
-    data = _body(request)
     try:
+        data = _body(request)
         oz = _dec(data.get("oz", 8), lo=Decimal("0.5"), hi=Decimal("200"))
+        date = _post_date(data.get("date"))
     except ValueError as e:
         return _bad(str(e))
-    date = _parse_date(data.get("date"))
     WaterLog.objects.create(user=request.user, date=date, amount_oz=oz)
     return JsonResponse(_day_payload(request.user, date))
 
@@ -273,7 +288,10 @@ def api_water_add(request):
 @login_required
 @require_POST
 def api_water_undo(request):
-    date = _parse_date(_body(request).get("date"))
+    try:
+        date = _post_date(_body(request).get("date"))
+    except ValueError as e:
+        return _bad(str(e))
     last = WaterLog.objects.filter(user=request.user, date=date).order_by("-created_at", "-id").first()
     if last:
         last.delete()

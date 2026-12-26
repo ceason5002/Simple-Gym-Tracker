@@ -42,11 +42,15 @@ def logout_view(request):
     return redirect("home")
 
 
-@login_required
-def dashboard(request):
+def _dashboard_page(request, status=200):
     workouts = Workout.objects.filter(user=request.user).order_by("name")
     recent = LiftEntry.objects.filter(user=request.user)[:10]
-    return render(request, "dashboard.html", {"workouts": workouts, "recent": recent})
+    return render(request, "dashboard.html", {"workouts": workouts, "recent": recent}, status=status)
+
+
+@login_required
+def dashboard(request):
+    return _dashboard_page(request)
 
 
 @login_required
@@ -66,11 +70,8 @@ def create_workout(request):
     return render(request, "create_workout.html", {"form": form})
 
 
-@login_required
-def workout_detail(request, workout_id):
-    workout = get_object_or_404(Workout, id=workout_id, user=request.user)
+def _workout_page(request, workout, form, status=200):
     entries = LiftEntry.objects.filter(user=request.user, workout=workout).select_related("exercise")[:50]
-    form = LiftEntryForm(initial={"workout_id": workout.id})
     logged = {norm(e.exercise.name) for e in entries}
     plan = list(workout.plan.all())
     for p in plan:
@@ -79,7 +80,13 @@ def workout_detail(request, workout_id):
     return render(request, "workout_detail.html", {
         "workout": workout, "entries": entries, "form": form, "plan": plan,
         "plan_done": sum(p.done for p in plan),
-    })
+    }, status=status)
+
+
+@login_required
+def workout_detail(request, workout_id):
+    workout = get_object_or_404(Workout, id=workout_id, user=request.user)
+    return _workout_page(request, workout, LiftEntryForm())
 
 
 @login_required
@@ -87,12 +94,17 @@ def add_entry(request):
     if request.method != "POST":
         return redirect("dashboard")
 
+    try:
+        workout_id = int(request.POST.get("workout_id", ""))
+    except ValueError:
+        messages.error(request, "Open a workout first, then add the lift from there.")
+        return _dashboard_page(request, status=400)
+    workout = get_object_or_404(Workout, id=workout_id, user=request.user)
+
     form = LiftEntryForm(request.POST)
     if not form.is_valid():
-        messages.error(request, "Invalid entry.")
-        return redirect("workout_detail", workout_id=request.POST.get("workout_id"))
-
-    workout = get_object_or_404(Workout, id=form.cleaned_data["workout_id"], user=request.user)
+        # Show the same page again, so nothing the user typed is lost
+        return _workout_page(request, workout, form, status=400)
 
     ex_name = form.cleaned_data["exercise_name"].strip()
     exercise, _ = Exercise.objects.get_or_create(user=request.user, name=ex_name)

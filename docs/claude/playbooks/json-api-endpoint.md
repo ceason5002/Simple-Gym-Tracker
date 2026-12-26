@@ -9,8 +9,8 @@ Reuse its helpers and patterns instead of inventing new ones.
 @login_required
 @require_POST            # or @require_GET for reads
 def api_thing_add(request):
-    data = _body(request)                       # json.loads with {} on bad JSON
     try:
+        data = _body(request)                   # raises ValueError unless it is a JSON object
         cleaned = _clean_thing(data)            # raises ValueError with a user-safe message
     except ValueError as e:
         return _bad(str(e))                     # {"error": msg}, status 400
