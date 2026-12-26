@@ -1,5 +1,6 @@
 THEMES = {
     "dark_gray": {
+        "name": "Dark gray",
         "bg": "#0b0b0b",
         "card": "#111111",
         "text": "#f2f2f2",
@@ -8,6 +9,7 @@ THEMES = {
         "border": "#202020",
     },
     "pink_white_red": {
+        "name": "Pink and white",
         "bg": "#ffffff",
         "card": "#fff5fb",
         "text": "#111111",

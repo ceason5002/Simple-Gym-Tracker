@@ -213,8 +213,36 @@ input:focus, select:focus{
   border-color:var(--accent);
   box-shadow:0 0 0 4px var(--accent-soft), 0 0 24px -6px var(--accent);
 }
-.form-row{display:grid; grid-template-columns:1fr; gap:0 12px}
-@media(min-width:560px){ .form-row{grid-template-columns:2fr 1fr 1fr 1fr} }
+.sr-only{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
+
+/* Add-lift form: exercise on its own row until there is room for four columns with steppers */
+.lift-row{display:grid; grid-template-columns:1fr; gap:0 12px}
+.lift-row .field{margin:0 0 14px; min-width:0}
+@media(min-width:600px){ .lift-row{grid-template-columns:repeat(3, 1fr)} .lift-row > p{grid-column:1 / -1} }
+@media(min-width:900px){ .lift-row{grid-template-columns:1.4fr 1fr 1fr 1fr} .lift-row > p{grid-column:auto} }
+
+/* Number input with themed minus/plus buttons (static/stepper.js) */
+.stepper{
+  display:flex; align-items:center; gap:2px; padding:3px;
+  border:1px solid var(--border); border-radius:12px; background:var(--input-bg);
+  transition:border-color .2s var(--ease), box-shadow .25s var(--ease);
+}
+.stepper:hover{border-color:color-mix(in srgb, var(--accent) 40%, var(--border))}
+.stepper:focus-within{border-color:var(--accent); box-shadow:0 0 0 4px var(--accent-soft)}
+.stepper input[type=number]{
+  flex:1; min-width:0; width:auto; padding:9px 2px; text-align:center;
+  border:0; background:none; box-shadow:none; appearance:textfield; -moz-appearance:textfield;
+}
+.stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button{appearance:none; -webkit-appearance:none; margin:0}
+.stepper button{
+  flex:none; width:44px; height:44px; margin:0; padding:0; border:0; border-radius:9px;
+  background:var(--accent-soft); animation:none;
+}
+.stepper button[hidden]{display:none}
+.stepper button::after{content:none}
+.stepper button:hover{background:color-mix(in srgb, var(--accent) 34%, transparent); box-shadow:none; transform:none}
+.stepper button:active{transform:scale(.95)}
+.stepper button:focus-visible{outline:2px solid var(--glow); outline-offset:1px}
 .helptext, form ul{font-size:12px; color:var(--muted)}
 form ul{margin:6px 0 0; padding-left:18px}
 .errorlist{color:#ff6b6b}
@@ -252,7 +280,7 @@ form ul{margin:6px 0 0; padding-left:18px}
 .swatch input:checked + .swatch-body{border-color:var(--accent); box-shadow:0 0 0 4px var(--accent-soft)}
 .swatch-chips{display:flex; gap:6px; margin-bottom:10px}
 .swatch-chips i{width:22px; height:22px; border-radius:50%; border:1px solid rgba(128,128,128,.35)}
-.swatch-name{font-size:14px; font-weight:600; text-transform:capitalize}
+.swatch-name{font-size:14px; font-weight:600}
 
 .msg{margin-top:10px; padding:10px 12px; border-radius:12px; border:1px solid var(--border)}
 .back{margin-top:18px}

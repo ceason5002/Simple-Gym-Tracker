@@ -951,3 +951,43 @@ class LogoutTests(TestCase):
     def test_nav_has_logout_form(self):
         self.assertContains(self.client.get(reverse("dashboard")),
                             f'<form class="nav-logout" method="post" action="{reverse("logout")}">')
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class PolishTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("polish", password="x")
+
+    def test_weights_have_no_padding_zeros(self):
+        self.client.force_login(self.user)
+        w = Workout.objects.create(user=self.user, name="Pull")
+        ex = Exercise.objects.create(user=self.user, name="Deadlift")
+        for weight in ("450.00", "132.50", "0"):
+            LiftEntry.objects.create(user=self.user, workout=w, exercise=ex, weight=weight, reps=5, sets=3)
+        for url in (reverse("dashboard"), reverse("workout_detail", args=[w.id])):
+            r = self.client.get(url)
+            for text in ("450", "132.5", "0"):
+                self.assertContains(r, f'<td class="num">{text}</td>', html=True)
+
+    def test_steppers_have_accessible_names(self):
+        self.client.force_login(self.user)
+        w = Workout.objects.create(user=self.user, name="Push")
+        r = self.client.get(reverse("workout_detail", args=[w.id]))
+        for name in ("weight by 5 pounds", "reps by 1", "sets by 1"):
+            self.assertContains(r, f'aria-label="Increase {name}"')
+            self.assertContains(r, f'aria-label="Decrease {name}"')
+
+    def test_friendly_labels(self):
+        r = self.client.get(reverse("signup"))
+        self.assertContains(r, "Confirm password")
+        self.assertNotContains(r, "Password1")
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(reverse("theme_settings")), "Pink and white")
+
+    def test_404_page_and_tab_icon(self):
+        for login in (False, True):
+            if login:
+                self.client.force_login(self.user)
+            r = self.client.get("/no-such-page/")
+            self.assertContains(r, "Page not found", status_code=404)
+            self.assertContains(r, "favicon.svg", status_code=404)

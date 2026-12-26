@@ -47,12 +47,34 @@
         {% for field in form %}{% for e in field.errors %}<li>{{ field.label }}: {{ e }}</li>{% endfor %}{% endfor %}
       </ul>
     {% endif %}
-    <div class="form-row">
+    <div class="lift-row">
       <p><label for="f_ex">Exercise</label><input id="f_ex" name="exercise_name" value="{{ form.exercise_name.value|default_if_none:'' }}" maxlength="80" placeholder="Bench Press" required></p>
-      <p><label for="f_w">Weight</label><input id="f_w" type="number" name="weight" value="{{ form.weight.value|default_if_none:'' }}" min="0" max="{{ form.fields.weight.max_value }}" step="0.5" placeholder="135" required></p>
-      <p><label for="f_r">Reps</label><input id="f_r" type="number" name="reps" value="{{ form.reps.value|default_if_none:'' }}" min="1" max="{{ form.fields.reps.max_value }}" placeholder="8" required></p>
-      <p><label for="f_s">Sets</label><input id="f_s" type="number" name="sets" value="{{ form.sets.value|default_if_none:'' }}" min="1" max="{{ form.fields.sets.max_value }}" required></p>
+      <div class="field">
+        <label for="f_w">Weight (lb)</label>
+        <div class="stepper" data-stepper>
+          <button type="button" data-step="-5" aria-label="Decrease weight by 5 pounds" aria-controls="f_w" hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+          <input id="f_w" type="number" name="weight" value="{{ form.weight.value|default_if_none:'' }}" min="0" max="{{ form.fields.weight.max_value }}" step="0.5" inputmode="decimal" placeholder="135" required>
+          <button type="button" data-step="5" aria-label="Increase weight by 5 pounds" aria-controls="f_w" hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h10M7 2v10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="f_r">Reps</label>
+        <div class="stepper" data-stepper>
+          <button type="button" data-step="-1" aria-label="Decrease reps by 1" aria-controls="f_r" hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+          <input id="f_r" type="number" name="reps" value="{{ form.reps.value|default_if_none:'' }}" min="1" max="{{ form.fields.reps.max_value }}" inputmode="numeric" placeholder="8" required>
+          <button type="button" data-step="1" aria-label="Increase reps by 1" aria-controls="f_r" hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h10M7 2v10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="f_s">Sets</label>
+        <div class="stepper" data-stepper>
+          <button type="button" data-step="-1" aria-label="Decrease sets by 1" aria-controls="f_s" hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+          <input id="f_s" type="number" name="sets" value="{{ form.sets.value|default_if_none:'' }}" min="1" max="{{ form.fields.sets.max_value }}" inputmode="numeric" required>
+          <button type="button" data-step="1" aria-label="Increase sets by 1" aria-controls="f_s" hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h10M7 2v10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        </div>
+      </div>
     </div>
+    <span class="sr-only" role="status" id="step-status"></span>
     <button type="submit">Add Lift</button>
   </form>
 </div>
@@ -69,7 +91,7 @@
           {% for e in entries %}
             <tr>
               <td>{{ e.exercise.name }}</td>
-              <td class="num">{{ e.weight }}</td>
+              <td class="num">{{ e.weight_text }}</td>
               <td class="num">{{ e.reps }}</td>
               <td class="num">{{ e.sets }}</td>
               <td class="muted">{{ e.logged_at|date:"M d, Y" }}</td>
@@ -87,4 +109,5 @@
 
 {% include "_video_sheet.html" %}
 <script src="{% static 'suggestions.js' %}" defer></script>
+<script src="{% static 'stepper.js' %}" defer></script>
 {% endblock %}

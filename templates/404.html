@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="card card-narrow reveal" style="margin-top:48px; text-align:center">
+    <span class="eyebrow"><span class="dot"></span>404</span>
+    <h1>Page not found</h1>
+    <p class="muted">This page doesn't exist, or it isn't yours to view.</p>
+    {% if user.is_authenticated %}
+      <a class="btn-shine" href="{% url 'dashboard' %}">Back to your lifts</a>
+    {% else %}
+      <a class="btn-shine" href="{% url 'home' %}">Back to home</a>
+    {% endif %}
+  </div>
+{% endblock %}

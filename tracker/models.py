@@ -34,6 +34,11 @@ class LiftEntry(models.Model):
     class Meta:
         ordering = ["-logged_at"]
 
+    @property
+    def weight_text(self):
+        """Weight without padding zeros: 450.00 -> "450", 132.50 -> "132.5"."""
+        return f"{self.weight.normalize():f}"
+
 class Profile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
     theme = models.CharField(max_length=30, default="dark_gray")
