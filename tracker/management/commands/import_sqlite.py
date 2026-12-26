@@ -10,22 +10,17 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from django.apps import apps
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.core.management.color import no_style
-from django.db import connection, connections, transaction
+from django.db import connection, transaction
 
+from tracker import dbcopy
 from tracker.database import enable_rls
 from tracker.models import LiftEntry
 
 SOURCE = "sqlite_source"
-
-
-def rows(model, alias):
-    names = [f.attname for f in model._meta.concrete_fields]
-    return list(model.objects.using(alias).order_by("pk").values_list(*names))
 
 
 class Command(BaseCommand):
@@ -45,35 +40,18 @@ class Command(BaseCommand):
         with tempfile.TemporaryDirectory() as folder:
             copy = Path(folder) / "source.sqlite3"
             shutil.copyfile(path, copy)
-            connections.settings[SOURCE] = connections.configure_settings({
-                "default": {}, SOURCE: {"ENGINE": "django.db.backends.sqlite3", "NAME": copy}})[SOURCE]
-            try:
+            with dbcopy.sqlite_connection(SOURCE, copy):
                 call_command("migrate", database=SOURCE, verbosity=0)
                 self.copy_all()
-            finally:
-                connections[SOURCE].close()
-                del connections[SOURCE], connections.settings[SOURCE]
 
     @transaction.atomic
     def copy_all(self):
-        # Models are listed parents first, so every foreign key already exists when a row needs it
-        models = [User, *apps.get_app_config("tracker").get_models()]
-        for model in models:
-            clocks = [(f, a) for f in model._meta.concrete_fields for a in ("auto_now", "auto_now_add") if getattr(f, a, False)]
-            for f, a in clocks:
-                setattr(f, a, False)         # keep the original dates instead of stamping "now"
-            try:
-                model.objects.bulk_create(list(model.objects.using(SOURCE).order_by("pk")), batch_size=500)
-            finally:
-                for f, a in clocks:
-                    setattr(f, a, True)
-            old, new = rows(model, SOURCE), rows(model, "default")
-            if old != new:
-                raise CommandError(f"{model.__name__}: the copy doesn't match ({len(old)} rows in, {len(new)} out). Nothing was kept.")
-            self.stdout.write(f"  {model.__name__:<18} {len(new):>6} rows, all match")
+        for model in dbcopy.models():
+            n = dbcopy.copy_model(model, SOURCE, "default")
+            self.stdout.write(f"  {model.__name__:<18} {n:>6} rows, all match")
         if LiftEntry.objects.filter(sets=None).exists():
             raise CommandError("Some lifts have no sets. Nothing was kept.")
         with connection.cursor() as c:       # new rows must continue after the copied ids
-            for sql in connection.ops.sequence_reset_sql(no_style(), models):
+            for sql in connection.ops.sequence_reset_sql(no_style(), dbcopy.models()):
                 c.execute(sql)
         self.stdout.write(self.style.SUCCESS("Import complete."))
