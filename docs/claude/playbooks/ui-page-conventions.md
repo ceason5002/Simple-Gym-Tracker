@@ -50,7 +50,7 @@ References: `templates/base.html`, `static/styles.css`, `templates/nutrition/das
 ## Layout
 
 - Mobile first. Check about 375px wide. Existing breakpoints: 520px (nav trims), 560px, 640px, 760px.
-- Hide secondary nav items on small screens with `.hide-sm`.
+- Every nav item stays visible on phones. Check about 320px and 375px wide after adding one.
 
 ## Copy
 

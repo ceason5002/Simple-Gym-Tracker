@@ -1,13 +1,16 @@
 import json
+import time as _time
 from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth.models import User
+from django.core.cache import cache
+from django.db import DatabaseError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from . import nutrition
+from . import login_limit, nutrition
 from .models import FoodLogEntry, NutritionProfile, SavedFood, WaterLog
 
 
@@ -869,3 +872,82 @@ class NutritionBadBodyTests(TestCase):
                                      content_type="application/json")
                 self.assertEqual(r.status_code, 400)
         self.assertFalse(WaterLog.objects.exists() or FoodLogEntry.objects.exists())
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class LoginLimitTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.user = User.objects.create_user("Guess", password="right-pw-1")
+
+    def login(self, username="Guess", password="wrong", ip="1.1.1.1", url="login"):
+        return self.client.post(reverse(url), {"username": username, "password": password}, HTTP_X_REAL_IP=ip)
+
+    def fail(self, n, **kw):
+        for _ in range(n):
+            self.login(**kw)
+
+    def test_blocks_after_five_failures_even_with_right_password(self):
+        self.fail(login_limit.MAX_PER_USER_IP)
+        r = self.login(password="right-pw-1")
+        self.assertContains(r, "Too many login attempts", status_code=429)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_username_case_does_not_dodge_the_limit(self):
+        self.fail(login_limit.MAX_PER_USER_IP, username="GUESS")
+        self.assertEqual(self.login(password="right-pw-1").status_code, 429)
+
+    def test_a_stranger_cannot_lock_out_the_owner(self):
+        self.fail(login_limit.MAX_PER_USER_IP, ip="9.9.9.9")
+        self.assertRedirects(self.login(password="right-pw-1"), reverse("dashboard"))
+
+    def test_success_clears_the_count(self):
+        self.fail(login_limit.MAX_PER_USER_IP - 1)
+        self.login(password="right-pw-1")
+        self.fail(login_limit.MAX_PER_USER_IP - 1)
+        self.assertEqual(self.login(password="right-pw-1").status_code, 302)
+
+    def test_one_address_trying_many_usernames(self):
+        for i in range(login_limit.MAX_PER_IP):
+            self.login(username=f"user{i}")
+        self.assertEqual(self.login(username="someone-new").status_code, 429)
+
+    def test_block_lasts_the_window_then_ends(self):
+        now = _time.time()
+        self.fail(login_limit.MAX_PER_USER_IP)
+        with mock.patch("django.core.cache.backends.db.tz_now",
+                        return_value=_dt.datetime.fromtimestamp(now + login_limit.WINDOW - 60, _dt.timezone.utc)):
+            self.assertEqual(self.login().status_code, 429)
+        with mock.patch("django.core.cache.backends.db.tz_now",
+                        return_value=_dt.datetime.fromtimestamp(now + login_limit.WINDOW + 60, _dt.timezone.utc)):
+            self.assertEqual(self.login(password="right-pw-1").status_code, 302)
+
+    def test_admin_login_is_covered(self):
+        User.objects.create_superuser("boss", password="right-pw-1")
+        self.fail(login_limit.MAX_PER_USER_IP, username="boss", url="admin:login")
+        self.assertEqual(self.login(username="boss", password="right-pw-1", url="admin:login").status_code, 200)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_missing_cache_table_does_not_lock_everyone_out(self):
+        with mock.patch.object(login_limit, "cache") as broken, self.assertLogs("tracker.login_limit", "ERROR"):
+            broken.get_many.side_effect = broken.delete.side_effect = DatabaseError("no such table")
+            self.assertEqual(self.login(password="right-pw-1").status_code, 302)
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class LogoutTests(TestCase):
+    def setUp(self):
+        self.client.force_login(User.objects.create_user("out", password="x"))
+
+    def test_post_logs_out(self):
+        self.assertRedirects(self.client.post(reverse("logout")), reverse("home"))
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_get_does_not_log_out(self):
+        self.assertEqual(self.client.get(reverse("logout")).status_code, 405)
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_nav_has_logout_form(self):
+        self.assertContains(self.client.get(reverse("dashboard")),
+                            f'<form class="nav-logout" method="post" action="{reverse("logout")}">')

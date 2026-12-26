@@ -2,10 +2,12 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
+from django.views.decorators.http import require_POST
 
 from .models import Workout, Exercise, LiftEntry
 from .forms import WorkoutForm, LiftEntryForm, SignUpForm
 from . import evidence
+from .login_limit import is_blocked
 from .workout_library import norm
 from .theme import THEMES, CUSTOM_DEFAULT, CUSTOM_FIELDS, STARTERS, clean_custom
 
@@ -29,6 +31,9 @@ def login_view(request):
     if request.method == "POST":
         username = request.POST.get("username", "")
         password = request.POST.get("password", "")
+        if is_blocked(request, username):
+            messages.error(request, "Too many login attempts. Wait 15 minutes, then try again.")
+            return render(request, "login.html", status=429)
         user = authenticate(request, username=username, password=password)
         if user is not None:
             login(request, user)
@@ -37,6 +42,7 @@ def login_view(request):
     return render(request, "login.html")
 
 
+@require_POST       # a plain link could be triggered by another site
 def logout_view(request):
     logout(request)
     return redirect("home")

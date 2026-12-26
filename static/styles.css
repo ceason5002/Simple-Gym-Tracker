@@ -273,11 +273,25 @@ form ul{margin:6px 0 0; padding-left:18px}
 /* Nav: active page, and fewer links on small phones */
 .pill.is-active{background:var(--accent-soft); border-color:color-mix(in srgb, var(--accent) 60%, var(--border))}
 @media(max-width:520px){
-  .nav .hide-sm{display:none}
   .nav{padding-left:12px}
   .nav-links{gap:2px}
-  .nav .pill{padding:8px 11px; font-size:13px}
+  .nav .pill{padding:10px 9px; font-size:13px}
 }
+@media(max-width:360px){
+  .nav{padding:8px; gap:4px}
+  .nav-links{gap:0}
+  .nav .pill{padding:10px 6px; font-size:12px}
+}
+
+/* Logout: a real button (POST), drawn as an outlined pill instead of the big shine button */
+.nav-logout{display:flex; margin:0}
+.nav-logout .pill{
+  width:auto; margin:0; line-height:inherit; overflow:visible;
+  background:var(--input-bg); border:1px solid color-mix(in srgb, var(--text) 45%, var(--border)); animation:none;
+}
+.nav-logout .pill::after{content:none}
+.nav-logout .pill:hover{background:var(--accent-soft); box-shadow:none; transform:none}
+.nav .pill:focus-visible{outline:2px solid var(--glow); outline-offset:2px}
 
 /* Lifts dashboard: entry card for suggested workouts */
 .suggest-card{display:flex; align-items:center; gap:14px; transition:transform .3s var(--ease), border-color .3s var(--ease)}
