@@ -1053,3 +1053,16 @@ class TimezoneTests(TestCase):
         Profile.objects.filter(user=self.user).update(timezone="Gone/Zone")
         self.client.force_login(self.user)
         self.assertEqual(self.today(), "2026-03-09")
+
+
+class CoachLimitExpiryTests(TestCase):
+    def test_count_is_remembered_past_five_minutes(self):
+        from . import assistant_views as av
+        cache.clear()
+        self.addCleanup(cache.clear)
+        with mock.patch.object(av, "_bucket", return_value=1):
+            av._bump("k")
+            av._bump("k")
+            later = timezone.now() + _dt.timedelta(minutes=59)
+            with mock.patch("django.core.cache.backends.db.tz_now", return_value=later):
+                self.assertEqual(av._count("k"), 2)

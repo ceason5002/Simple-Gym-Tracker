@@ -166,5 +166,3 @@ Keep this list current. Remove items when resolved.
 - The logo is the dumbbell mark (Chris confirmed on 2026-12-26): inline SVG in the nav, `static/favicon.*` for
   the browser tab. The older `vitality_logo.png` / `vitality_wordmark.png` files are not in the repo.
 - There is no password reset yet. It waits for the V2 Phase 7 sign-in decision.
-- The coach's hourly limits reset too early: `_bump` in `assistant_views.py` uses `cache.incr()`, which resets the
-  counter's expiry to the 5-minute cache default, so a count is forgotten 5 minutes after the last question.

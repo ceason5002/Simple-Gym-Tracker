@@ -37,12 +37,8 @@ def _count(key):
 
 
 def _bump(key):
-    k = f"{key}:{_bucket()}"
-    cache.add(k, 0, 3700)
-    try:
-        cache.incr(k)
-    except ValueError:          # expired between add and incr
-        cache.set(k, 1, 3700)
+    # set() rather than incr(): incr() resets the expiry to the cache default of 5 minutes
+    cache.set(f"{key}:{_bucket()}", _count(key) + 1, 3700)
 
 
 def _session_count(request):
