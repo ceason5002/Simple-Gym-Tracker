@@ -39,7 +39,7 @@ def _save_detected_timezone(user, name):
 
 def login_view(request):
     if request.method == "POST":
-        username = request.POST.get("username", "")
+        username = request.POST.get("username", "").replace("\0", "")      # Postgres refuses null characters
         password = request.POST.get("password", "")
         if is_blocked(request, username):
             messages.error(request, "Too many login attempts. Wait 15 minutes, then try again.")

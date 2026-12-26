@@ -2,14 +2,17 @@ from pathlib import Path
 import os
 from dotenv import load_dotenv
 
+from tracker import database
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 load_dotenv(BASE_DIR / ".env")
 
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-only-change-me")
-DEBUG = os.getenv("DJANGO_DEBUG", "1") == "1"
-ALLOWED_HOSTS = [".onrender.com", ".pythonanywhere.com", "localhost", "127.0.0.1"]
-CSRF_TRUSTED_ORIGINS = ["https://*.onrender.com", "https://*.pythonanywhere.com"]
+ON_VERCEL = bool(os.getenv("VERCEL"))
+DEBUG = os.getenv("DJANGO_DEBUG", "0" if ON_VERCEL else "1") == "1"
+ALLOWED_HOSTS = [".onrender.com", ".pythonanywhere.com", ".vercel.app", "localhost", "127.0.0.1"]
+CSRF_TRUSTED_ORIGINS = ["https://*.onrender.com", "https://*.pythonanywhere.com", "https://*.vercel.app"]
 
 if not DEBUG and SECRET_KEY == "dev-only-change-me":
     raise RuntimeError("Set DJANGO_SECRET_KEY when DJANGO_DEBUG=0 (see DEPLOY_PYTHONANYWHERE.md).")
@@ -73,8 +76,12 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
+# Postgres when DATABASE_URL is set (Supabase: use the "Transaction pooler" string), else a local SQLite file
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+if ON_VERCEL and not DATABASE_URL:
+    raise RuntimeError("Set DATABASE_URL on Vercel: files there are not kept, so SQLite would lose data.")
 DATABASES = {
-    "default": {
+    "default": database.from_url(DATABASE_URL) if DATABASE_URL else {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": BASE_DIR / "db.sqlite3",
     }

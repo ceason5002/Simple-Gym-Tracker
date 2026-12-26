@@ -17,7 +17,8 @@ unless Chris asks (see `playbooks/rename-to-vitality.md`).
 ## Stack
 
 - Python 3.10+ (Django 5.2 needs it), Django 5.2.8
-- SQLite (`db.sqlite3`, git-ignored). No Postgres features (no pgvector, no ArrayField).
+- SQLite (`db.sqlite3`, git-ignored) for local work; Postgres when `DATABASE_URL` is set (Supabase). Code must run on
+  both, so no Postgres-only features (no pgvector, no ArrayField).
 - `httpx` for outbound HTTP. The `openai` SDK, pointed at Groq's OpenAI-compatible API, for the coach.
 - `whitenoise` for static files, `python-dotenv` for `.env`. `gunicorn` is for Render only;
   PythonAnywhere serves the app through its own WSGI file.
@@ -33,6 +34,7 @@ tracker/
   forms.py           sign-up, workout and lift forms (the nutrition form lives in nutrition_views.py)
   signals.py         creates a Profile for each new user
   admin.py           admin registrations
+  database.py        reads DATABASE_URL; turns on row-level security so Supabase's public API sees nothing
   login_limit.py     login rate limit: auth backend + signals, covers the login page and /admin/
   timezones.py       middleware that switches to the user's saved time zone; list of valid names
   theme.py           preset themes, custom-theme validation (hex + contrast), token building
@@ -48,6 +50,7 @@ tracker/
   coach_tools.py     tools the coach can call: schemas, argument checks, guest/user allowlist
   knowledge.py       splits docs/coach_knowledge/*.md into passages and syncs KnowledgeChunk rows
   management/commands/ingest_knowledge.py   runs knowledge.load_dir() + sync()
+  management/commands/import_sqlite.py      copies a SQLite file into an empty Postgres and verifies every row
   context_processors.py theme_vars (injects theme CSS tokens)
   tests.py           all tests
   urls.py            every route
@@ -59,6 +62,7 @@ static/              styles.css, per-feature css/js (nutrition.*, nutrition-sett
                      stepper.js, set-rows.js), favicon.svg + favicon.png
 docs/coach_knowledge/  coach knowledge docs (markdown, split by "## " heading)
 DEPLOY_PYTHONANYWHERE.md   primary hosting guide
+DEPLOY_VERCEL.md     Vercel + Supabase guide; vercel.json picks the region next to the database
 build.sh             Render build script (secondary host; free tier wipes SQLite)
 ```
 
@@ -69,7 +73,8 @@ Update this map when you add a module, template folder, or static bundle.
 | Name | Needed for | Behavior when missing |
 |---|---|---|
 | `DJANGO_SECRET_KEY` | production | dev default; settings refuse to start with it when `DJANGO_DEBUG=0` |
-| `DJANGO_DEBUG` | all | defaults to `1` (debug on) |
+| `DJANGO_DEBUG` | all | defaults to `1` (debug on), or `0` on Vercel |
+| `DATABASE_URL` | Postgres hosting | uses SQLite; on Vercel the app refuses to start |
 | `DJANGO_HSTS_SECONDS` | production | `3600` |
 | `GROQ_API_KEY` | AI coach chatbox | returns the top matching passages without an AI answer |
 | `USDA_API_KEY` | food search | falls back to `DEMO_KEY` (very low rate limit) |
@@ -166,7 +171,6 @@ Keep this list current. Remove items when resolved.
   pythonanywhere.com.
 - All coach knowledge docs are DRAFT. Draft passages are only retrieved when `DJANGO_DEBUG=1`, so on
   the live site the coach uses only app data and `evidence.py` studies until Chris reviews the docs.
-- `psycopg2-binary` is in requirements but the app uses SQLite.
 - The logo is the dumbbell mark (Chris confirmed on 2026-12-26): inline SVG in the nav, `static/favicon.*` for
   the browser tab. The older `vitality_logo.png` / `vitality_wordmark.png` files are not in the repo.
 - `LiftEntry.legacy_weight/legacy_reps/legacy_sets` are an unused safety copy from migration 0010. Remove them in a

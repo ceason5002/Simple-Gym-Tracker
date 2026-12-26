@@ -2,19 +2,22 @@ import contextlib
 import io
 import json
 import random
+import tempfile
 import time as _time
 from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.db import DatabaseError, connection
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.db import DatabaseError, connection, connections
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from . import login_limit, nutrition
+from . import database, login_limit, nutrition
 from .models import FoodLogEntry, NutritionProfile, Profile, SavedFood, WaterLog
 
 
@@ -1282,3 +1285,86 @@ class PerSetPagesTests(TestCase):
             r = self.client.get(url)
             self.assertContains(r, "warm-up 95 × 10 · 132.5 × 8")
             self.assertContains(r, self.edit)
+
+
+# ---------------------------------------------------------------------------
+# Hosting: Postgres settings and the SQLite import
+# ---------------------------------------------------------------------------
+
+class DatabaseUrlTests(TestCase):
+    def test_supabase_style_url(self):
+        d = database.from_url("postgresql://postgres.ref:p%40ss%2Fword@pooler.example.com:6543/postgres")
+        self.assertEqual((d["USER"], d["PASSWORD"], d["HOST"], d["PORT"], d["NAME"]),
+                         ("postgres.ref", "p@ss/word", "pooler.example.com", "6543", "postgres"))
+        self.assertEqual(d["OPTIONS"], {"sslmode": "require"})
+        self.assertTrue(d["DISABLE_SERVER_SIDE_CURSORS"])
+
+    def test_bad_url_does_not_leak_the_password(self):
+        for bad in ("mysql://u:hunter2@h/db", "hunter2", "postgresql://u:hunter2@h"):
+            with self.assertRaises(ValueError) as e:
+                database.from_url(bad)
+            self.assertNotIn("hunter2", str(e.exception))
+
+
+class ImportSqliteTests(TransactionTestCase):
+    """Imports a file made by the old, pre-per-set version of the app."""
+
+    def setUp(self):
+        type(self).databases = {"default", "old", "sqlite_source"}      # connections these tests open themselves
+
+    def make_old_file(self, path):
+        connections.settings["old"] = connections.configure_settings({
+            "default": {}, "old": {"ENGINE": "django.db.backends.sqlite3", "NAME": path}})["old"]
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                call_command("migrate", "tracker", "0007", database="old", verbosity=0)
+                call_command("migrate", "auth", database="old", verbosity=0)
+            with connections["old"].cursor() as c:
+                c.execute("INSERT INTO auth_user (id, password, is_superuser, username, last_name, email, is_staff, is_active,"
+                          " date_joined, first_name) VALUES (7, 'hash', 0, 'old', '', '', 0, 1, '2025-01-02 03:04:05', '')")
+                c.execute("INSERT INTO tracker_profile (id, theme, custom_theme, active_program, user_id) VALUES (3, 'dark_gray', '{}', 'ppl', 7)")
+                c.execute("INSERT INTO tracker_workout (id, name, created_at, user_id) VALUES (11, 'Push', '2025-02-03 04:05:06', 7)")
+                c.execute("INSERT INTO tracker_exercise (id, name, user_id) VALUES (5, 'Bench Press', 7)")
+                c.execute("INSERT INTO tracker_liftentry (id, weight, reps, sets, logged_at, exercise_id, user_id, workout_id)"
+                          " VALUES (42, 135.5, 8, 3, '2025-02-03 05:06:07', 5, 7, 11)")
+        finally:
+            connections["old"].close()
+            del connections["old"], connections.settings["old"]
+
+    def test_old_file_arrives_complete_and_unchanged(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = f"{folder}/old.sqlite3"
+            self.make_old_file(path)
+            before = open(path, "rb").read()
+            out = io.StringIO()
+            call_command("import_sqlite", path, stdout=out)
+            self.assertEqual(open(path, "rb").read(), before)
+            self.assertIn("Import complete", out.getvalue())
+            e = LiftEntry.objects.get(pk=42)
+            self.assertEqual((e.user_id, e.workout_id, e.sets_text), (7, 11, "135.5 × 8, 8, 8"))
+            self.assertEqual(e.logged_at, _dt.datetime(2025, 2, 3, 5, 6, 7, tzinfo=_dt.timezone.utc))
+            self.assertEqual(Profile.objects.count(), 1)
+            self.assertGreater(Workout.objects.create(user_id=7, name="Next").pk, 11)
+            with self.assertRaisesMessage(CommandError, "already has users"):
+                call_command("import_sqlite", path, stdout=out)
+
+    def test_missing_file(self):
+        with self.assertRaisesMessage(CommandError, "No such file"):
+            call_command("import_sqlite", "/nope.sqlite3")
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class PostgresProtectionTests(TestCase):
+    def test_every_table_has_row_level_security(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("Postgres only")
+        with connection.cursor() as c:
+            c.execute("SELECT tablename FROM pg_tables WHERE schemaname='public' AND NOT rowsecurity AND tablename <> 'django_cache'")
+            self.assertEqual(c.fetchall(), [])
+
+    def test_null_characters_are_handled(self):
+        user = User.objects.create_user("nul", password="x")
+        self.assertEqual(self.client.post(reverse("login"), {"username": "n\0ul", "password": "bad"}).status_code, 200)
+        self.client.force_login(user)
+        r = self.client.post(reverse("nutrition_api_saved_add"), '{"food": {"name": "a\\u0000b"}}', content_type="application/json")
+        self.assertEqual(r.status_code, 400)
