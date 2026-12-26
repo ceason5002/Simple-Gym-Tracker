@@ -1,4 +1,6 @@
-from django.db import models
+from itertools import groupby
+
+from django.db import models, transaction
 from django.contrib.auth.models import User
 
 class Workout(models.Model):
@@ -22,17 +24,76 @@ class Exercise(models.Model):
     def __str__(self):
         return f"{self.user.username} - {self.name}"
 
+class LiftEntryManager(models.Manager):
+    def with_sets(self, **filters):
+        """Lifts with their exercise and sets loaded, so looping over them makes no extra queries."""
+        return self.filter(**filters).select_related("exercise").prefetch_related("sets")
+
+    def log(self, *, user, workout, exercise, sets):
+        """Save one lift and its sets. sets: list of {weight, reps, rir?, is_warmup?} in the order performed."""
+        with transaction.atomic():
+            entry = self.create(user=user, workout=workout, exercise=exercise)
+            entry.replace_sets(sets)
+        return entry
+
+
 class LiftEntry(models.Model):
+    """One exercise performed in one workout. The weights and reps are in its LiftSet rows (entry.sets)."""
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="lift_entries")
     workout = models.ForeignKey(Workout, on_delete=models.CASCADE, related_name="entries")
     exercise = models.ForeignKey(Exercise, on_delete=models.CASCADE, related_name="entries")
-    weight = models.DecimalField(max_digits=6, decimal_places=2)
-    reps = models.PositiveIntegerField()
-    sets = models.PositiveIntegerField(default=3)
     logged_at = models.DateTimeField(auto_now_add=True)
+
+    # Safety copy from before sets had their own rows (migration 0010). Not read by the app; to be removed.
+    legacy_weight = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True, editable=False)
+    legacy_reps = models.PositiveIntegerField(null=True, blank=True, editable=False)
+    legacy_sets = models.PositiveIntegerField(null=True, blank=True, editable=False)
+
+    objects = LiftEntryManager()
 
     class Meta:
         ordering = ["-logged_at"]
+
+    def replace_sets(self, rows):
+        """Swap in a new list of sets. The safety copy no longer describes an edited lift, so it is cleared."""
+        with transaction.atomic():
+            self.sets.all().delete()
+            LiftSet.objects.bulk_create([LiftSet(
+                entry=self, order=i, weight=r["weight"], reps=r["reps"], rir=r.get("rir"),
+                is_warmup=bool(r.get("is_warmup")),
+            ) for i, r in enumerate(rows, 1)])
+            self.legacy_weight = self.legacy_reps = self.legacy_sets = None
+            self.save(update_fields=["legacy_weight", "legacy_reps", "legacy_sets"])
+
+    def working_sets(self):
+        return [s for s in self.sets.all() if not s.is_warmup]
+
+    @property
+    def sets_text(self):
+        """Sets grouped by weight: "135 × 8, 8, 6 · 145 × 5"."""
+        return " · ".join(
+            f"{'warm-up ' if warmup else ''}{weight} × " + ", ".join(str(s.reps) for s in group)
+            for (warmup, weight), group in groupby(self.sets.all(), key=lambda s: (s.is_warmup, s.weight_text)))
+
+    @property
+    def rir_text(self):
+        """Reps in reserve of each working set, e.g. "2, 1, 0" ("-" where not given). Empty if none were given."""
+        rirs = [s.rir for s in self.working_sets()]
+        return ", ".join("-" if r is None else str(r) for r in rirs) if any(r is not None for r in rirs) else ""
+
+
+class LiftSet(models.Model):
+    """One set. Its owner is entry.user, so always reach sets through an entry filtered by user."""
+    entry = models.ForeignKey(LiftEntry, on_delete=models.CASCADE, related_name="sets")
+    order = models.PositiveSmallIntegerField()                       # 1, 2, 3...
+    weight = models.DecimalField(max_digits=6, decimal_places=2)
+    reps = models.PositiveIntegerField()
+    rir = models.PositiveSmallIntegerField(null=True, blank=True)    # reps in reserve: how many more were possible
+    is_warmup = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["order"]
+        constraints = [models.UniqueConstraint(fields=["entry", "order"], name="uniq_liftset_entry_order")]
 
     @property
     def weight_text(self):

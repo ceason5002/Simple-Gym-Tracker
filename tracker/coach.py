@@ -46,16 +46,22 @@ class ExerciseHistory:
 
 
 def build_history(entries):
-    """entries: iterable of objects with .exercise.name, .weight, .reps, .sets, .logged_at (any order)."""
+    """entries: iterable of objects with .exercise.name, .working_sets() and .logged_at (any order).
+
+    The day's session is its heaviest working set (most reps breaks a tie). Warm-ups are ignored."""
     by_ex = {}
     tops = defaultdict(dict)   # key -> {date: Session}
     for e in entries:
+        work = e.working_sets()
+        if not work:
+            continue
         name = e.exercise.name.strip()
         key = match_exercise(name) or "custom:" + name.lower()
         by_ex.setdefault(key, ExerciseHistory(name=name, library_id=None if key.startswith("custom:") else key))
         day = timezone.localtime(e.logged_at).date() if timezone.is_aware(e.logged_at) else e.logged_at.date()
         cur = tops[key].get(day)
-        cand = Session(day, Decimal(e.weight), int(e.reps), int(e.sets))
+        top = max(work, key=lambda s: (s.weight, s.reps))
+        cand = Session(day, Decimal(top.weight), int(top.reps), len(work))
         if cur is None or (cand.weight, cand.reps) > (cur.weight, cur.reps):
             tops[key][day] = cand
     for key, hist in by_ex.items():
@@ -166,7 +172,7 @@ def next_day(program_id, histories, today):
 
 
 def weekly_volume(entries, today):
-    """Hard sets and training days per muscle group over the last 7 days.
+    """Hard sets (not warm-ups) and training days per muscle group over the last 7 days.
 
     A set counts fully for the exercise's primary muscle and half for each secondary muscle,
     a common convention in the volume research."""
@@ -181,10 +187,13 @@ def weekly_volume(entries, today):
         if not ex_id:
             continue
         ex = EXERCISES[ex_id]
-        sets[ex["primary"]] += e.sets
+        n = len(e.working_sets())
+        if not n:
+            continue
+        sets[ex["primary"]] += n
         days[ex["primary"]].add(day)
         for g in ex["secondary"]:
-            sets[g] += e.sets * 0.5
+            sets[g] += n * 0.5
             days[g].add(day)
     return {g: {"label": GROUPS[g], "sets": round(sets[g], 1), "days": len(days[g])} for g in GROUPS}
 

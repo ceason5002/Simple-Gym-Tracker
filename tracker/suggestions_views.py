@@ -12,7 +12,7 @@ from .workout_library import EXERCISES, GROUPS, PROGRAMS, get_day
 
 
 def _histories(user):
-    entries = list(LiftEntry.objects.filter(user=user).select_related("exercise"))
+    entries = list(LiftEntry.objects.with_sets(user=user))
     return entries, coach.build_history(entries)
 
 

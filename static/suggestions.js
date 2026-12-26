@@ -90,6 +90,7 @@
   /* ---------- workout page: tap a planned exercise to fill the log form ---------- */
   $$("[data-fill]").forEach((b) => b.addEventListener("click", () => {
     const f = JSON.parse(b.dataset.fill);
+    document.dispatchEvent(new Event("lift:quick"));
     const set = (id, v) => { const el = document.getElementById(id); if (el && v !== null && v !== undefined && v !== "") el.value = v; };
     set("f_ex", f.name); set("f_w", f.weight); set("f_s", f.sets);
     const reps = String(f.reps).match(/\d+/g);           // "8-12" -> 8 (the bottom of the range)

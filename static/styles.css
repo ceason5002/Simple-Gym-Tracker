@@ -215,12 +215,41 @@ input:focus, select:focus{
 }
 .sr-only{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 
-/* Add-lift form: exercise on its own row until there is room for four columns with steppers */
+/* Add-lift form: steppers two by two on phones, one row when there is room */
 .lift-row{display:grid; grid-template-columns:1fr; gap:0 12px}
 .lift-row .field{margin:0 0 14px; min-width:0}
-.lift-row > p input{min-height:52px}
-@media(min-width:600px){ .lift-row{grid-template-columns:repeat(3, 1fr)} .lift-row > p{grid-column:1 / -1} }
-@media(min-width:900px){ .lift-row{grid-template-columns:1.4fr 1fr 1fr 1fr} .lift-row > p{grid-column:auto} }
+@media(min-width:360px){ .lift-row{grid-template-columns:1fr 1fr} }
+@media(min-width:800px){ .lift-row{grid-template-columns:repeat(4, 1fr)} }
+fieldset.plain{border:0; margin:0; padding:0; min-width:0}
+fieldset[hidden]{display:none}
+
+/* One row per set (_set_rows.html). Small pills instead of the big shine button. */
+.set-row{padding:12px; margin-bottom:10px; border:1px solid var(--border); border-radius:14px}
+.set-top{display:flex; align-items:center; gap:12px; margin-bottom:10px; min-height:40px}
+.set-warm{display:flex; align-items:center; gap:8px; margin:0; font-size:14px; padding:8px 0; cursor:pointer}
+input[type=checkbox]{width:20px; height:20px; padding:0; margin:0; accent-color:var(--accent)}
+.set-fields{display:grid; grid-template-columns:1.3fr 1fr 1fr; gap:10px}
+.set-fields > div{min-width:0}
+.set-fields input{appearance:textfield; -moz-appearance:textfield}
+.set-fields input::-webkit-inner-spin-button, .set-fields input::-webkit-outer-spin-button{-webkit-appearance:none; margin:0}
+.set-row .errorlist{margin:10px 0 0; font-size:14px}
+.set-hint{margin:10px 0 14px; font-size:13px}
+button.set-add, button.set-remove, button.set-toggle{
+  width:auto; margin:0; padding:10px 14px; font-size:14px; font-weight:500; animation:none;
+  background:var(--input-bg); border:1px solid var(--border);
+}
+button.set-remove{margin-left:auto}
+button.set-toggle{margin-bottom:12px}
+button.set-add[hidden], button.set-remove[hidden], button.set-toggle[hidden]{display:none}
+button.set-add:disabled{opacity:.5; cursor:default}
+button.set-add:focus-visible, button.set-remove:focus-visible, button.set-toggle:focus-visible{outline:2px solid var(--glow); outline-offset:2px}
+
+/* Logged lifts */
+.table td.lift-sets{white-space:normal; min-width:96px}
+.lift-name{display:block; font-weight:600; white-space:normal}
+.lift-meta{display:block; font-size:12px; margin-top:3px; white-space:normal}
+.lift-actions{text-align:right}
+.lift-actions a{display:inline-block; padding:10px 6px; text-decoration:underline; text-underline-offset:3px; font-size:13px}
 
 /* Number input with themed minus/plus buttons (static/stepper.js) */
 .stepper{

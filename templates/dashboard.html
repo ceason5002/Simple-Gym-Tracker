@@ -43,18 +43,10 @@
     <div class="table-wrap">
       <table class="table">
         <thead>
-          <tr><th>Workout</th><th>Exercise</th><th>Weight</th><th>Reps</th><th>Sets</th></tr>
+          <tr><th>Lift</th><th>Sets</th><th><span class="sr-only">Actions</span></th></tr>
         </thead>
         <tbody>
-          {% for e in recent %}
-            <tr>
-              <td><span class="badge">{{ e.workout.name }}</span></td>
-              <td>{{ e.exercise.name }}</td>
-              <td class="num">{{ e.weight_text }}</td>
-              <td class="num">{{ e.reps }}</td>
-              <td class="num">{{ e.sets }}</td>
-            </tr>
-          {% endfor %}
+          {% include "_lift_rows.html" with lifts=recent show_workout=True %}
         </tbody>
       </table>
     </div>

@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% block content %}
   <div class="card card-narrow reveal" style="margin-top:48px">
-    <h1>Delete Lift</h1>
-    <p>Delete <b>{{ lift.name }}</b>? This can't be undone.</p>
+    <h1>Delete lift</h1>
+    <p>Delete <b>{{ entry.exercise.name }}</b> ({{ entry.sets_text }}) from {{ entry.logged_at|date:"M d, Y" }}? This can't be undone.</p>
     <form method="post">
       {% csrf_token %}
-      <button type="submit" class="danger">Confirm delete</button>
+      <button type="submit" class="danger">Delete lift</button>
     </form>
+    <p class="form-foot"><a href="{% url 'workout_detail' entry.workout_id %}">Keep it</a></p>
   </div>
 {% endblock %}

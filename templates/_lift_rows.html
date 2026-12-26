@@ -1,0 +1,11 @@
+{# Table body rows for logged lifts. Expects `lifts`; `show_workout` adds the workout name. #}
+{% for e in lifts %}
+  <tr>
+    <td><b class="lift-name">{{ e.exercise.name }}</b><span class="muted lift-meta">{{ e.logged_at|date:"M d, Y" }}{% if show_workout %} · {{ e.workout.name }}{% endif %}</span></td>
+    <td class="num lift-sets">{{ e.sets_text }}{% if e.rir_text %}<span class="muted lift-meta">RIR {{ e.rir_text }}</span>{% endif %}</td>
+    <td class="lift-actions">
+      <a href="{% url 'edit_entry' e.id %}" aria-label="Edit {{ e.exercise.name }}, {{ e.sets_text }}">Edit</a>
+      <a href="{% url 'delete_entry' e.id %}" aria-label="Delete {{ e.exercise.name }}, {{ e.sets_text }}">Delete</a>
+    </td>
+  </tr>
+{% endfor %}

@@ -1,0 +1,11 @@
+{# One editable row per set. Expects `formset` (forms.SetFormSet). static/set-rows.js adds, removes and renumbers rows. #}
+<div class="set-rows" data-set-rows data-max="{{ formset.max_num }}">
+  <input type="hidden" name="{{ formset.prefix }}-TOTAL_FORMS" value="{{ formset.total_form_count }}">
+  <input type="hidden" name="{{ formset.prefix }}-INITIAL_FORMS" value="0">
+  <div data-rows>
+    {% for f in formset %}{% include "_set_row.html" %}{% endfor %}
+  </div>
+  <template>{% include "_set_row.html" with f=formset.empty_form %}</template>
+  <button type="button" class="pill set-add" data-add-set>+ Add set</button>
+  <p class="muted small set-hint">RIR is reps in reserve: how many more you could have done. Leave it blank if you're not sure.</p>
+</div>

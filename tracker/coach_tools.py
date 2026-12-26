@@ -127,7 +127,16 @@ def food_macros(args, user=None):
 
 def _entries(user):
     from .models import LiftEntry
-    return LiftEntry.objects.filter(user=user).select_related("exercise")
+    return LiftEntry.objects.with_sets(user=user)
+
+
+def _set_dict(s):
+    out = {"weight_lb": float(s.weight), "reps": s.reps}
+    if s.rir is not None:
+        out["reps_in_reserve"] = s.rir
+    if s.is_warmup:
+        out["warmup"] = True
+    return out
 
 
 def my_recent_lifts(args, user):
@@ -145,7 +154,7 @@ def my_recent_lifts(args, user):
     rows = list(qs.order_by("-logged_at")[:limit])
     out = {
         "lifts": [{"date": timezone.localtime(e.logged_at).date().isoformat(), "exercise": e.exercise.name,
-                   "weight_lb": float(e.weight), "reps": e.reps, "sets": e.sets} for e in rows],
+                   "sets": [_set_dict(s) for s in e.sets.all()]} for e in rows],
     }
     if target and rows:
         hist = next(iter(coach.build_history(list(qs)).values()), None)
@@ -198,7 +207,7 @@ TOOLS = {
         {"query": {"type": "string", "description": "Food name, e.g. 'greek yogurt'."},
          "limit": {"type": "integer", "minimum": 1, "maximum": 8}}, ["query"])),
     "my_recent_lifts": (my_recent_lifts, _schema(
-        "my_recent_lifts", "The signed-in user's most recent logged sets, optionally for one exercise, "
+        "my_recent_lifts", "The signed-in user's most recent logged lifts, set by set, optionally for one exercise, "
         "with a progression tip for that exercise.",
         {"exercise": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 20}})),
     "my_next_workout": (my_next_workout, _schema(

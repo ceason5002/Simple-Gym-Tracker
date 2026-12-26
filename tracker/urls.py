@@ -11,6 +11,8 @@ urlpatterns = [
     path("workouts/create/", views.create_workout, name="create_workout"),
     path("workouts/<int:workout_id>/", views.workout_detail, name="workout_detail"),
     path("entries/add/", views.add_entry, name="add_entry"),
+    path("entries/<int:entry_id>/edit/", views.edit_entry, name="edit_entry"),
+    path("entries/<int:entry_id>/delete/", views.delete_entry, name="delete_entry"),
     path("settings/theme/", views.theme_settings, name="theme_settings"),
     path("settings/timezone/", views.set_timezone, name="set_timezone"),
 

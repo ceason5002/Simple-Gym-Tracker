@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load static %}
+{% block content %}
+<div class="card card-narrow reveal" style="margin-top:32px">
+  <span class="eyebrow"><span class="dot"></span>{{ entry.workout.name }}</span>
+  <h1>Edit lift</h1>
+  <form method="post">
+    {% csrf_token %}
+    {% include "_lift_errors.html" with form=name_form %}
+    <p><label for="f_ex">Exercise</label><input id="f_ex" name="exercise_name" value="{{ name_form.exercise_name.value|default_if_none:'' }}" maxlength="80" required></p>
+    {% include "_set_rows.html" %}
+    <button type="submit">Save changes</button>
+  </form>
+  <p class="form-foot"><a href="{% url 'delete_entry' entry.id %}">Delete this lift</a></p>
+</div>
+<div style="text-align:center"><a class="pill back" href="{% url 'workout_detail' entry.workout_id %}">← Back to workout</a></div>
+<script src="{% static 'set-rows.js' %}" defer></script>
+{% endblock %}

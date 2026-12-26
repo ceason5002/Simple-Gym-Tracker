@@ -2,11 +2,12 @@ from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.db import transaction
 from django.contrib.auth import authenticate, login, logout
 from django.views.decorators.http import require_POST
 
 from .models import Workout, Exercise, LiftEntry
-from .forms import WorkoutForm, LiftEntryForm, SignUpForm
+from .forms import ExerciseNameForm, LiftEntryForm, SetFormSet, SignUpForm, WorkoutForm
 from . import evidence, timezones
 from .login_limit import is_blocked
 from .workout_library import norm
@@ -60,7 +61,7 @@ def logout_view(request):
 
 def _dashboard_page(request, status=200):
     workouts = Workout.objects.filter(user=request.user).order_by("name")
-    recent = LiftEntry.objects.filter(user=request.user)[:10]
+    recent = LiftEntry.objects.with_sets(user=request.user).select_related("exercise", "workout")[:10]
     return render(request, "dashboard.html", {"workouts": workouts, "recent": recent}, status=status)
 
 
@@ -86,15 +87,19 @@ def create_workout(request):
     return render(request, "create_workout.html", {"form": form})
 
 
-def _workout_page(request, workout, form, status=200):
-    entries = LiftEntry.objects.filter(user=request.user, workout=workout).select_related("exercise")[:50]
+def _workout_page(request, workout, quick=None, name_form=None, formset=None, status=200):
+    """The workout page. Pass the submitted forms to show it again with errors: quick, or name_form + formset."""
+    quick = quick or LiftEntryForm()
+    entries = LiftEntry.objects.with_sets(user=request.user, workout=workout)[:50]
     logged = {norm(e.exercise.name) for e in entries}
     plan = list(workout.plan.all())
     for p in plan:
         p.done = norm(p.name) in logged
         p.evidence = evidence.for_exercise(p.library_id)
     return render(request, "workout_detail.html", {
-        "workout": workout, "entries": entries, "form": form, "plan": plan,
+        "workout": workout, "entries": entries, "plan": plan,
+        "quick": quick, "name_form": name_form or quick, "formset": formset or SetFormSet(prefix="set"),
+        "mode": "each" if formset else "quick",
         "plan_done": sum(p.done for p in plan),
     }, status=status)
 
@@ -102,7 +107,7 @@ def _workout_page(request, workout, form, status=200):
 @login_required
 def workout_detail(request, workout_id):
     workout = get_object_or_404(Workout, id=workout_id, user=request.user)
-    return _workout_page(request, workout, LiftEntryForm())
+    return _workout_page(request, workout)
 
 
 @login_required
@@ -117,24 +122,56 @@ def add_entry(request):
         return _dashboard_page(request, status=400)
     workout = get_object_or_404(Workout, id=workout_id, user=request.user)
 
-    form = LiftEntryForm(request.POST)
-    if not form.is_valid():
-        # Show the same page again, so nothing the user typed is lost
-        return _workout_page(request, workout, form, status=400)
+    # On errors, show the same page again so nothing the user typed is lost
+    if request.POST.get("mode") == "each":
+        form, formset = ExerciseNameForm(request.POST), SetFormSet(request.POST, prefix="set")
+        if not all([form.is_valid(), formset.is_valid()]):
+            return _workout_page(request, workout, name_form=form, formset=formset, status=400)
+        rows = formset.rows()
+    else:
+        form = LiftEntryForm(request.POST)
+        if not form.is_valid():
+            return _workout_page(request, workout, quick=form, status=400)
+        rows = form.rows()
 
-    ex_name = form.cleaned_data["exercise_name"].strip()
-    exercise, _ = Exercise.objects.get_or_create(user=request.user, name=ex_name)
-
-    LiftEntry.objects.create(
-        user=request.user,
-        workout=workout,
-        exercise=exercise,
-        weight=form.cleaned_data["weight"],
-        reps=form.cleaned_data["reps"],
-        sets=form.cleaned_data["sets"],
-    )
-
+    LiftEntry.objects.log(user=request.user, workout=workout, sets=rows,
+                          exercise=_exercise(request.user, form.cleaned_data["exercise_name"]))
     return redirect("workout_detail", workout_id=workout.id)
+
+
+def _exercise(user, name):
+    return Exercise.objects.get_or_create(user=user, name=name)[0]
+
+
+@login_required
+def edit_entry(request, entry_id):
+    entry = get_object_or_404(LiftEntry, id=entry_id, user=request.user)
+    if request.method == "POST":
+        form, formset = ExerciseNameForm(request.POST), SetFormSet(request.POST, prefix="set")
+        if all([form.is_valid(), formset.is_valid()]):
+            with transaction.atomic():
+                entry.exercise = _exercise(request.user, form.cleaned_data["exercise_name"])
+                entry.save(update_fields=["exercise"])
+                entry.replace_sets(formset.rows())
+            messages.success(request, "Lift updated.")
+            return redirect("workout_detail", workout_id=entry.workout_id)
+    else:
+        form = ExerciseNameForm(initial={"exercise_name": entry.exercise.name})
+        formset = SetFormSet(prefix="set", initial=[
+            {"weight": s.weight_text, "reps": s.reps, "rir": s.rir, "is_warmup": s.is_warmup} for s in entry.sets.all()])
+    return render(request, "edit_lift.html", {"entry": entry, "name_form": form, "formset": formset},
+                  status=400 if formset.is_bound else 200)
+
+
+@login_required
+def delete_entry(request, entry_id):
+    entry = get_object_or_404(LiftEntry, id=entry_id, user=request.user)
+    if request.method == "POST":
+        entry.delete()
+        messages.success(request, "Lift deleted.")
+        return redirect("workout_detail", workout_id=entry.workout_id)
+    return render(request, "delete_lift.html", {"entry": entry})
+
 
 @login_required
 @require_POST

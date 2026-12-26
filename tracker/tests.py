@@ -1,12 +1,16 @@
+import contextlib
+import io
 import json
+import random
 import time as _time
 from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.db import DatabaseError
-from django.test import TestCase, override_settings
+from django.db import DatabaseError, connection
+from django.db.migrations.executor import MigrationExecutor
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -249,12 +253,16 @@ class CustomThemeViewTests(TestCase):
 import datetime as _dt
 from types import SimpleNamespace as _NS
 from . import coach, workout_library as lib, evidence
-from .models import Workout, Exercise, LiftEntry, PlannedExercise, VideoCache
+from .models import Workout, Exercise, LiftEntry, LiftSet, PlannedExercise, VideoCache
+
+
+def same_sets(weight, reps, n=3):
+    return [{"weight": Decimal(str(weight)), "reps": reps}] * n
 
 
 def _entry(name, weight, reps, sets, days_ago, today=_dt.date(2026, 11, 18)):
     d = today - _dt.timedelta(days=days_ago)
-    return _NS(exercise=_NS(name=name), weight=Decimal(str(weight)), reps=reps, sets=sets,
+    return _NS(exercise=_NS(name=name), working_sets=lambda: [_NS(weight=Decimal(str(weight)), reps=reps)] * sets,
                logged_at=_dt.datetime(d.year, d.month, d.day, 12, 0))
 
 
@@ -334,7 +342,7 @@ class SuggestionViewTests(TestCase):
         w = Workout.objects.create(user=self.user, name="Old")
         ex = Exercise.objects.create(user=self.user, name="Bench Press")
         for days_ago, reps in ((3, 8), (1, 9)):
-            e = LiftEntry.objects.create(user=self.user, workout=w, exercise=ex, weight=135, reps=reps, sets=3)
+            e = LiftEntry.objects.log(user=self.user, workout=w, exercise=ex, sets=same_sets(135, reps))
             LiftEntry.objects.filter(id=e.id).update(logged_at=timezone.now() - _dt.timedelta(days=days_ago))
 
     def test_page_renders_with_evidence(self):
@@ -397,7 +405,7 @@ class CoachToolTests(TestCase):
         for user, weight in ((self.user, 135), (self.other, 315)):
             w = Workout.objects.create(user=user, name="Push")
             ex = Exercise.objects.create(user=user, name="Bench Press")
-            LiftEntry.objects.create(user=user, workout=w, exercise=ex, weight=weight, reps=8, sets=3)
+            LiftEntry.objects.log(user=user, workout=w, exercise=ex, sets=same_sets(weight, 8))
 
     def run_tool(self, name, args, user=None):
         from . import coach_tools
@@ -445,7 +453,7 @@ class CoachToolTests(TestCase):
 
     def test_my_recent_lifts_only_sees_own_lifts(self):
         r = self.run_tool("my_recent_lifts", {"exercise": "bench"}, self.user)
-        self.assertEqual([l["weight_lb"] for l in r["lifts"]], [135.0])
+        self.assertEqual([l["sets"][0]["weight_lb"] for l in r["lifts"]], [135.0])
         self.assertIn("tip", r)
 
     def test_my_next_workout(self):
@@ -695,7 +703,7 @@ class CoachEndToEndTests(TestCase):
         for user, weight in ((self.user, 185), (self.other, 405)):
             w = Workout.objects.create(user=user, name="Legs")
             ex = Exercise.objects.create(user=user, name="Back Squat")
-            LiftEntry.objects.create(user=user, workout=w, exercise=ex, weight=weight, reps=5, sets=3)
+            LiftEntry.objects.log(user=user, workout=w, exercise=ex, sets=same_sets(weight, 5))
 
     def fake(self, *replies):
         from types import SimpleNamespace as NS
@@ -721,7 +729,7 @@ class CoachEndToEndTests(TestCase):
         r = self.ask(client, "what did I squat last time?")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()["tools"], ["my_recent_lifts"])
-        self.assertEqual([l["weight_lb"] for l in self.tool_reply(client)["lifts"]], [185.0])
+        self.assertEqual([l["sets"][0]["weight_lb"] for l in self.tool_reply(client)["lifts"]], [185.0])
 
     def test_user_next_workout_tool(self):
         self.client.force_login(self.user)
@@ -963,11 +971,11 @@ class PolishTests(TestCase):
         w = Workout.objects.create(user=self.user, name="Pull")
         ex = Exercise.objects.create(user=self.user, name="Deadlift")
         for weight in ("450.00", "132.50", "0"):
-            LiftEntry.objects.create(user=self.user, workout=w, exercise=ex, weight=weight, reps=5, sets=3)
+            LiftEntry.objects.log(user=self.user, workout=w, exercise=ex, sets=same_sets(weight, 5))
         for url in (reverse("dashboard"), reverse("workout_detail", args=[w.id])):
             r = self.client.get(url)
             for text in ("450", "132.5", "0"):
-                self.assertContains(r, f'<td class="num">{text}</td>', html=True)
+                self.assertContains(r, f'<td class="num lift-sets">{text} × 5, 5, 5</td>', html=True)
 
     def test_steppers_have_accessible_names(self):
         self.client.force_login(self.user)
@@ -1019,7 +1027,7 @@ class TimezoneTests(TestCase):
     def test_lift_dates_follow_the_user(self):
         self.client.force_login(self.user)
         w = Workout.objects.create(user=self.user, name="W")
-        e = LiftEntry.objects.create(user=self.user, workout=w, weight=100, reps=5, sets=3,
+        e = LiftEntry.objects.log(user=self.user, workout=w, sets=same_sets(100, 5),
                                      exercise=Exercise.objects.create(user=self.user, name="Squat"))
         LiftEntry.objects.filter(id=e.id).update(logged_at=self.NOW)
         self.assertContains(self.client.get(reverse("workout_detail", args=[w.id])), "Mar 09, 2026")
@@ -1066,3 +1074,211 @@ class CoachLimitExpiryTests(TestCase):
             later = timezone.now() + _dt.timedelta(minutes=59)
             with mock.patch("django.core.cache.backends.db.tz_now", return_value=later):
                 self.assertEqual(av._count("k"), 2)
+
+
+# ---------------------------------------------------------------------------
+# V2 phase 1: one row per set
+# ---------------------------------------------------------------------------
+
+class LiftSetMigrationTests(TransactionTestCase):
+    """Runs the real migrations forwards and backwards on made-up old data."""
+    before, after = [("tracker", "0008_profile_timezone")], [("tracker", "0010_copy_lifts_to_sets")]
+
+    def go(self, target):
+        ex = MigrationExecutor(connection)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ex.migrate(target)
+        return MigrationExecutor(connection).loader.project_state(target).apps, out.getvalue()
+
+    def tearDown(self):
+        self.go(MigrationExecutor(connection).loader.graph.leaf_nodes("tracker"))
+
+    def test_every_lift_survives_both_ways(self):
+        apps, _ = self.go(self.before)
+        user = apps.get_model("auth", "User").objects.create(username="old")
+        w = apps.get_model("tracker", "Workout").objects.create(user=user, name="Old day")
+        ex = apps.get_model("tracker", "Exercise").objects.create(user=user, name="Bench Press")
+        Entry = apps.get_model("tracker", "LiftEntry")
+        old = [("135.00", 8, 3), ("132.50", 5, 1), ("0.00", 12, 20), ("-50.00", 8, 3), ("100.00", 5, 999999), ("100.00", 5, 0)]
+        ids = [Entry.objects.create(user=user, workout=w, exercise=ex, weight=a, reps=b, sets=c).pk for a, b, c in old]
+        stamps = dict(Entry.objects.values_list("pk", "logged_at"))
+
+        apps, printed = self.go(self.after)
+        Entry, Set = apps.get_model("tracker", "LiftEntry"), apps.get_model("tracker", "LiftSet")
+        self.assertEqual(dict(Entry.objects.values_list("pk", "logged_at")), stamps)
+        for pk, (weight, reps, sets), n in zip(ids, old, (3, 1, 20, 3, 20, 1)):
+            rows = list(Set.objects.filter(entry_id=pk).values_list("order", "weight", "reps", "rir", "is_warmup"))
+            self.assertEqual(rows, [(i, Decimal(weight), reps, None, False) for i in range(1, n + 1)])
+            e = Entry.objects.get(pk=pk)
+            self.assertEqual((e.legacy_weight, e.legacy_reps, e.legacy_sets), (Decimal(weight), reps, sets))
+        self.assertIn(f"Lift #{ids[4]}: 999999 sets", printed)
+        self.assertNotIn(f"Lift #{ids[0]}:", printed)
+
+        # A lift logged after the upgrade also survives going back
+        new = Entry.objects.create(user_id=user.pk, workout_id=w.pk, exercise_id=ex.pk)
+        for i, (weight, reps, warm) in enumerate([(200, 10, True), (185, 5, False), (185, 6, False)], 1):
+            Set.objects.create(entry=new, order=i, weight=weight, reps=reps, is_warmup=warm)
+        apps, _ = self.go(self.before)
+        rows = dict((pk, rest) for pk, *rest in
+                    apps.get_model("tracker", "LiftEntry").objects.values_list("pk", "weight", "reps", "sets"))
+        for pk, (weight, reps, sets) in zip(ids, old):
+            self.assertEqual(rows[pk], [Decimal(weight), reps, sets])
+        self.assertEqual(rows[new.pk], [Decimal("185"), 6, 2])
+
+
+class PerSetLogicTests(TestCase):
+    today = _dt.date(2026, 11, 18)
+
+    def setUp(self):
+        self.user = User.objects.create_user("sets", password="x")
+        self.workout = Workout.objects.create(user=self.user, name="W")
+
+    def log(self, name, sets, days_ago=0):
+        ex, _ = Exercise.objects.get_or_create(user=self.user, name=name)
+        e = LiftEntry.objects.log(user=self.user, workout=self.workout, exercise=ex, sets=sets)
+        d = self.today - _dt.timedelta(days=days_ago)
+        LiftEntry.objects.filter(pk=e.pk).update(
+            logged_at=_dt.datetime(d.year, d.month, d.day, 18, tzinfo=_dt.timezone.utc))
+        return LiftEntry.objects.with_sets(pk=e.pk).get()
+
+    def test_warmups_do_not_count(self):
+        e = self.log("Bench Press", [{"weight": Decimal(200), "reps": 1, "is_warmup": True},
+                                     {"weight": Decimal(135), "reps": 8}, {"weight": Decimal(135), "reps": 6}])
+        last = coach.build_history([e])["bench_press"].last
+        self.assertEqual((last.weight, last.reps, last.sets), (135, 8, 2))
+        self.assertEqual(coach.weekly_volume([e], self.today)["chest"]["sets"], 2)
+
+    def test_only_warmups_is_not_a_session(self):
+        e = self.log("Bench Press", [{"weight": Decimal(45), "reps": 10, "is_warmup": True}])
+        self.assertEqual(coach.build_history([e]), {})
+        self.assertEqual(coach.weekly_volume([e], self.today)["chest"], {"label": "Chest", "sets": 0, "days": 0})
+
+    def test_same_results_as_before_for_identical_sets(self):
+        """Compares with the old one-weight-per-lift rules on 200 random lifts."""
+        rnd = random.Random(1)
+        old = [(rnd.choice(["Bench Press", "Squat", "Barbell Row", "Mystery Lift"]), Decimal(rnd.choice([95, 135, 185])),
+                rnd.randint(1, 12), rnd.randint(1, 6), rnd.randint(0, 20)) for _ in range(200)]
+        entries = [self.log(n, same_sets(w, r, s), d) for n, w, r, s, d in old]
+        tops, volume = {}, dict.fromkeys(lib.GROUPS, 0)
+        for n, w, r, s, d in old:
+            key, day = lib.match_exercise(n) or "custom:" + n.lower(), self.today - _dt.timedelta(days=d)
+            if (key, day) not in tops or (w, r) > tops[key, day][:2]:
+                tops[key, day] = (w, r, s)
+            if d <= 6 and key in lib.EXERCISES:
+                volume[lib.EXERCISES[key]["primary"]] += s
+                for g in lib.EXERCISES[key]["secondary"]:
+                    volume[g] += s * 0.5
+        got = {(k, s.date): (s.weight, s.reps, s.sets) for k, h in coach.build_history(entries).items() for s in h.sessions}
+        self.assertEqual(got, tops)
+        self.assertEqual({g: v["sets"] for g, v in coach.weekly_volume(entries, self.today).items()}, volume)
+
+    def test_text(self):
+        e = self.log("Bench Press", [{"weight": Decimal("95.00"), "reps": 10, "is_warmup": True},
+                                     {"weight": Decimal("135.00"), "reps": 8, "rir": 2}, {"weight": Decimal("135"), "reps": 6},
+                                     {"weight": Decimal("132.50"), "reps": 5, "rir": 0}])
+        self.assertEqual(e.sets_text, "warm-up 95 × 10 · 135 × 8, 6 · 132.5 × 5")
+        self.assertEqual(e.rir_text, "2, -, 0")
+
+    def test_loading_many_lifts_is_two_queries(self):
+        for _ in range(5):
+            self.log("Squat", same_sets(100, 5))
+        with self.assertNumQueries(2):
+            [e.sets_text for e in LiftEntry.objects.with_sets(user=self.user)]
+
+    def test_coach_tool_lists_each_set(self):
+        from . import coach_tools
+        self.log("Squat", [{"weight": Decimal(45), "reps": 10, "is_warmup": True}, {"weight": Decimal(225), "reps": 5, "rir": 1}])
+        r = coach_tools.run("my_recent_lifts", "{}", self.user)
+        self.assertEqual(r["lifts"][0]["sets"], [{"weight_lb": 45.0, "reps": 10, "warmup": True},
+                                                 {"weight_lb": 225.0, "reps": 5, "reps_in_reserve": 1}])
+
+
+def set_rows(*rows, **extra):
+    """POST data for one-row-per-set forms. Each row: (weight, reps, rir, warm-up)."""
+    data = {"set-TOTAL_FORMS": len(rows), "set-INITIAL_FORMS": 0, "mode": "each", "exercise_name": "Bench Press", **extra}
+    for i, (weight, reps, rir, warm) in enumerate(rows):
+        data |= {f"set-{i}-weight": weight, f"set-{i}-reps": reps, f"set-{i}-rir": rir}
+        if warm:
+            data[f"set-{i}-is_warmup"] = "on"
+    return data
+
+
+def stored(entry):
+    return list(entry.sets.values_list("order", "weight", "reps", "rir", "is_warmup"))
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class PerSetPagesTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("pages", password="x")
+        self.client.force_login(self.user)
+        self.workout = Workout.objects.create(user=self.user, name="Upper")
+        self.entry = LiftEntry.objects.log(
+            user=self.user, workout=self.workout, exercise=Exercise.objects.create(user=self.user, name="Row"),
+            sets=[{"weight": Decimal("95"), "reps": 10, "is_warmup": True}, {"weight": Decimal("132.5"), "reps": 8, "rir": 2}])
+        self.edit, self.delete = (reverse(n, args=[self.entry.id]) for n in ("edit_entry", "delete_entry"))
+        self.page = reverse("workout_detail", args=[self.workout.id])
+
+    def add(self, data):
+        return self.client.post(reverse("add_entry"), {"workout_id": self.workout.id, **data})
+
+    def newest(self):
+        return LiftEntry.objects.order_by("-id").first()
+
+    def test_quick_form_makes_identical_sets(self):
+        self.assertRedirects(self.add({"exercise_name": "Squat", "weight": "225", "reps": "5", "sets": "3", "rir": "1"}), self.page)
+        self.assertEqual(stored(self.newest()), [(i, Decimal("225"), 5, 1, False) for i in (1, 2, 3)])
+        self.add({"exercise_name": "Squat", "weight": "225", "reps": "5", "sets": "1", "rir": ""})
+        self.assertEqual(stored(self.newest()), [(1, Decimal("225"), 5, None, False)])
+
+    def test_individual_sets_skip_blank_rows(self):
+        self.assertRedirects(self.add(set_rows((45, 10, "", True), ("", "", "", False), (135, 8, 2, False), (135, 6, 0, False))), self.page)
+        self.assertEqual(stored(self.newest()), [(1, 45, 10, None, True), (2, 135, 8, 2, False), (3, 135, 6, 0, False)])
+
+    def test_bad_sets_are_rejected_and_kept_on_screen(self):
+        cases = [set_rows((-5, 8, "", False)), set_rows((135, 101, "", False)), set_rows((135, 8, 11, False)),
+                 set_rows((135, "", "", False)), set_rows(("", "", "", False)), set_rows(*[(135, 8, "", False)] * 21),
+                 set_rows((135, 8, "", False), exercise_name=" "), {"mode": "each", "exercise_name": "Bench Press"},
+                 set_rows((135, 8, "", False)) | {"set-TOTAL_FORMS": "999999999"}, set_rows((135, 8, "", False)) | {"set-TOTAL_FORMS": "x"}]
+        for url in (reverse("add_entry"), self.edit):
+            for data in cases:
+                with self.subTest(url=url, data=str(data)[:90]):
+                    r = self.client.post(url, {"workout_id": self.workout.id, **data})
+                    self.assertContains(r, 'role="alert"', status_code=400)
+        self.assertEqual(LiftEntry.objects.count(), 1)
+        self.assertEqual(len(stored(self.entry)), 2)
+        self.assertContains(self.add(set_rows((777, 101, "", False))), 'value="777"', status_code=400)
+
+    def test_edit_shows_and_replaces_sets(self):
+        r = self.client.get(self.edit)
+        for text in ('value="Row"', 'value="95"', 'value="132.5"', "checked"):
+            self.assertContains(r, text)
+        before = self.entry.logged_at
+        LiftEntry.objects.filter(pk=self.entry.pk).update(legacy_weight=1, legacy_reps=1, legacy_sets=1)
+        self.assertRedirects(self.client.post(self.edit, set_rows((140, 5, "", False), exercise_name="Barbell Row")), self.page)
+        self.entry.refresh_from_db()
+        self.assertEqual(stored(self.entry), [(1, 140, 5, None, False)])
+        self.assertEqual((self.entry.exercise.name, self.entry.logged_at, self.entry.legacy_sets), ("Barbell Row", before, None))
+
+    def test_delete_asks_first(self):
+        self.assertContains(self.client.get(self.delete), "can't be undone", html=False)
+        self.assertTrue(LiftEntry.objects.exists())
+        self.assertRedirects(self.client.post(self.delete), self.page)
+        self.assertFalse(LiftEntry.objects.exists() or LiftSet.objects.exists())
+
+    def test_other_users_get_404_and_guests_log_in(self):
+        self.client.force_login(User.objects.create_user("nosy", password="x"))
+        for url in (self.edit, self.delete):
+            self.assertEqual(self.client.get(url).status_code, 404)
+            self.assertEqual(self.client.post(url, set_rows((1, 1, "", False))).status_code, 404)
+        self.client.logout()
+        for url in (self.edit, self.delete):
+            self.assertIn(reverse("login"), self.client.post(url, set_rows((1, 1, "", False))).url)
+        self.assertEqual(len(stored(self.entry)), 2)
+
+    def test_lists_show_sets(self):
+        for url in (self.page, reverse("dashboard")):
+            r = self.client.get(url)
+            self.assertContains(r, "warm-up 95 × 10 · 132.5 × 8")
+            self.assertContains(r, self.edit)

@@ -1,0 +1,13 @@
+<div class="set-row" role="group" aria-label="Set" data-row>
+  <div class="set-top">
+    <b data-label>Set</b>
+    <label class="set-warm" for="{{ f.is_warmup.id_for_label }}">{{ f.is_warmup }} Warm-up</label>
+    <button type="button" class="pill set-remove" data-remove-set aria-label="Remove set" hidden>Remove</button>
+  </div>
+  <div class="set-fields">
+    <div><label for="{{ f.weight.id_for_label }}">Weight (lb)</label>{{ f.weight }}</div>
+    <div><label for="{{ f.reps.id_for_label }}">Reps</label>{{ f.reps }}</div>
+    <div><label for="{{ f.rir.id_for_label }}">RIR</label>{{ f.rir }}</div>
+  </div>
+  {% if f.errors %}<ul class="errorlist" role="alert">{% for field in f %}{% for e in field.errors %}<li>{{ field.label }}: {{ e }}</li>{% endfor %}{% endfor %}</ul>{% endif %}
+</div>

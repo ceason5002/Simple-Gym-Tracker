@@ -1,0 +1,6 @@
+{% if form.errors or formset.non_form_errors %}
+  <ul class="errorlist form-errors" role="alert">
+    {% for field in form %}{% for e in field.errors %}<li>{{ field.label }}: {{ e }}</li>{% endfor %}{% endfor %}
+    {% for e in formset.non_form_errors %}<li>{{ e }}</li>{% endfor %}
+  </ul>
+{% endif %}
