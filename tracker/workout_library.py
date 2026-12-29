@@ -61,6 +61,7 @@ EXERCISES = {
     "leg_curl": _ex("Leg Curl", "hamstrings", (), "machine", ("hamstring curl", "lying leg curl", "seated leg curl")),
     "hip_thrust": _ex("Hip Thrust", "glutes", ("hamstrings",), aliases=("barbell hip thrust", "glute bridge"), lower=True),
     "calf_raise": _ex("Standing Calf Raise", "calves", (), "machine", ("calf raise", "calf raises", "calves")),
+    "db_calf_raise": _ex("Dumbbell Calf Raise", "calves", (), "dumbbell", ("db calf raise", "single leg calf raise")),
     # Core
     "plank": _ex("Plank", "core", (), "bodyweight", ("planks",)),
     "hanging_leg_raise": _ex("Hanging Leg Raise", "core", (), "bodyweight", ("leg raise", "hanging knee raise")),
@@ -129,7 +130,7 @@ PROGRAMS = {
 }
 
 _UPPER, _LOWER = ["chest", "back", "shoulders", "biceps", "triceps"], ["quads", "hamstrings", "glutes", "calves", "core"]
-DRAFT_PROGRAMS = {          # not on the live site until approved (drafts.py)
+PROGRAMS.update({          # approved by Chris on 2026-12-29
     "ppl_upper_lower": {
         "name": "Push / Pull / Legs + Upper / Lower",
         "blurb": "Five days a week: one day for each movement pattern, then an upper and a lower day, so each muscle is trained twice.",
@@ -179,17 +180,23 @@ DRAFT_PROGRAMS = {          # not on the live site until approved (drafts.py)
                 ("rdl", 4, "6-10"), ("ohp", 4, "6-8"), ("lat_pulldown", 4, "8-12"), ("leg_press", 3, "10-12"), ("pushup", 2, "8-15")]},
         ],
     },
+})
+
+DRAFT_PROGRAMS = {          # not on the live site until approved (drafts.py)
     "dumbbell": {
         "name": "Dumbbells only",
         "blurb": "Three whole-body sessions you can do at home with dumbbells and a bench.",
         "level": "Beginner to intermediate", "days_per_week": "3",
         "days": [
-            {"id": "db_a", "name": "Dumbbell A", "focus": ["back", "quads", "chest"], "exercises": [
-                ("goblet_squat", 3, "8-12"), ("db_bench", 3, "8-12"), ("db_row", 3, "8-12"), ("lateral_raise", 3, "12-15"), ("plank", 3, "45s")]},
+            {"id": "db_a", "name": "Dumbbell A", "focus": ["back", "quads", "chest", "calves"], "exercises": [
+                ("goblet_squat", 4, "8-12"), ("db_bench", 3, "8-12"), ("db_row", 3, "8-12"),
+                ("lateral_raise", 3, "12-15"), ("db_calf_raise", 3, "12-20"), ("plank", 3, "45s")]},
             {"id": "db_b", "name": "Dumbbell B", "focus": ["back", "hamstrings", "shoulders", "biceps", "triceps"], "exercises": [
-                ("db_rdl", 3, "8-12"), ("db_shoulder_press", 3, "8-12"), ("db_row", 3, "8-12"), ("db_curl", 3, "10-12"), ("overhead_ext", 3, "10-12")]},
-            {"id": "db_c", "name": "Dumbbell C", "focus": ["back", "quads", "chest"], "exercises": [
-                ("split_squat", 3, "8-12"), ("incline_db_press", 3, "8-12"), ("db_row", 3, "8-12"), ("hammer_curl", 2, "10-12"), ("pushup", 2, "8-15")]},
+                ("db_rdl", 4, "8-12"), ("lunge", 3, "10-12"), ("db_shoulder_press", 3, "8-12"),
+                ("db_row", 3, "8-12"), ("db_curl", 3, "10-12"), ("overhead_ext", 3, "10-12")]},
+            {"id": "db_c", "name": "Dumbbell C", "focus": ["back", "quads", "hamstrings", "chest", "calves"], "exercises": [
+                ("split_squat", 3, "8-12"), ("db_rdl", 4, "8-12"), ("incline_db_press", 3, "8-12"), ("pushup", 2, "8-15"),
+                ("db_row", 3, "8-12"), ("hammer_curl", 2, "10-12"), ("db_calf_raise", 3, "12-20")]},
         ],
     },
 }

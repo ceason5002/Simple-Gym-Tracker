@@ -3,7 +3,6 @@
 Each study entry was checked against its abstract or PubMed record. Wording stays close to what the
 study measured (mostly small trials in untrained people), so the app never overstates a finding.
 """
-from . import drafts
 
 STUDIES = {
     "volume": {
@@ -69,8 +68,8 @@ STUDIES = {
     },
 }
 
-# Checked against their PubMed records on 2026-12-29. Used by education.py; not on the live site until approved (drafts.py).
-DRAFT_STUDIES = {
+# Checked against their PubMed records on 2026-12-29. Used by education.py, approved by Chris the same day.
+STUDIES.update({
     "weight_loss_rate": {
         "cite": "Garthe et al., 2011 · Int J Sport Nutr Exerc Metab",
         "kind": "Randomized trial, 24 athletes, 5 to 9 weeks on average",
@@ -147,9 +146,7 @@ DRAFT_STUDIES = {
                    "and regular muscle-strengthening activity.",
         "url": "https://pubmed.ncbi.nlm.nih.gov/33239350/",
     },
-}
-if drafts.shown("education"):
-    STUDIES.update(DRAFT_STUDIES)
+})
 
 # exercise id -> (study key, how it applies to this exercise)
 EXERCISE_EVIDENCE = {

@@ -137,7 +137,7 @@ python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on d
 - **Records are worked out from the log, not stored.** Only maxes the user types in are saved (`ManualMax`).
   Group exercises for records with `workout_library.exact_key()`; `match_exercise()` is looser and is for suggestions.
 - **New advice waits for review.** Programs, education and meal plans sit behind `drafts.REVIEWED`. Only Chris approves
-  them; approving is changing that section to `True`.
+  them; approving is changing that section to `True`, or moving one program from `DRAFT_PROGRAMS` to `PROGRAMS`.
 - **Weeks start on Monday** everywhere the app counts training days.
 - **Changes only happen on POST.** That includes logging out.
 - **Validate on the server** with explicit ranges and max lengths, even when the front end validates too.
@@ -202,7 +202,8 @@ Keep this list current. Remove items when resolved.
   in it, so every new build fails. The live site still runs the 2026-12-28 build with the old password and could lose its
   database at any time. Fix: save the full address with no `[ ]`, then redeploy. Don't push `v2` until then.
 - Phases 3 to 5 are built locally and not pushed. Migration 0012 (`weekly_target`) must be applied to Supabase before `v2` is pushed.
-- Waiting for Chris's review in `drafts.py`: four programs, the basics-by-goal page and the sample meal plans.
+- Waiting for Chris's review in `drafts.py`: the "Dumbbells only" program and the sample meal plans. The other three
+  programs and the basics-by-goal page were approved on 2026-12-29.
 - `STUDIES["frequency"]` (2016) says training a muscle twice a week beats once. The same authors' 2019 update
   (PubMed 30558493, 25 studies) found no meaningful difference when total sets are equal. Chris to decide on the wording.
 - The 3D muscle map is skipped for now (Chris, 2026-12-29). The drawn front and back map stays. Z-Anatomy (CC BY-SA 4.0) was the candidate model.

@@ -6,7 +6,7 @@ from django.conf import settings
 
 REVIEWED = {
     "programs": False,       # workout_library.DRAFT_PROGRAMS
-    "education": False,      # education.GOALS and evidence.DRAFT_STUDIES
+    "education": True,      # education.GOALS: approved 2026-12-29
     "meal_plans": False,     # meal_plans.MENUS
 }
 

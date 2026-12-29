@@ -25,8 +25,7 @@ In `PROGRAMS`: `name`, `blurb`, `level`, `days_per_week`, and `days`, each day w
 `id`, `name`, `focus` (group keys) and `exercises` as `(exercise_id, sets, reps)` tuples.
 `test_programs_reference_real_exercises` must still pass.
 
-New programs start in `DRAFT_PROGRAMS`, and new studies for the education page in `evidence.DRAFT_STUDIES`. They stay off
-the live site until Chris sets that section to `True` in `drafts.py`.
+New programs start in `DRAFT_PROGRAMS`, which stays off the live site. When Chris approves one, move it to `PROGRAMS`.
 `test_next_day_rotates_through_every_day` checks that "up next" reaches every day of a program.
 
 ## Add a research citation

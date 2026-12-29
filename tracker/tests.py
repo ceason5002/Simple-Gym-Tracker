@@ -1,5 +1,6 @@
 import contextlib
 import io
+import itertools
 import json
 import os
 import pathlib
@@ -1832,7 +1833,6 @@ class ReviewedContentTests(TestCase):
         for g in education.pages():
             for p in g["points"]:
                 self.assertTrue(p["study"]["url"].startswith("https://"), p["title"])
-        self.assertEqual(set(evidence.DRAFT_STUDIES) & {"volume", "frequency", "one_rep_max"}, set())
 
     @override_settings(SHOW_DRAFTS=True)
     def test_meal_plan_page_ignores_bad_choices(self):
@@ -1909,7 +1909,24 @@ class MealPlanTests(TestCase):
 
     def test_vegetarian_has_no_meat_or_fish(self):
         used = {f for _, foods in meal_plans.MENUS["vegetarian"] for f, _, _ in foods}
-        self.assertFalse(used & {"chicken", "salmon", "tuna"})
+        self.assertFalse(used & {"chicken", "salmon", "cod", "turkey", "beef"})
+
+    def test_portions_stay_sensible(self):
+        for goal in ("lose", "maintain", "gain"):
+            for style in meal_plans.STYLES:
+                for weight, activity in ((100, "sedentary"), (180, "active"), (320, "very_active")):
+                    menu = meal_plans.build(goal, style, meal_plans.targets_for(self.profile(goal=goal, weight_lb=weight, activity=activity), goal))
+                    limits = {meal_plans.FOODS[k][0]: g for k, g in meal_plans.MAX_GRAMS.items()}
+                    for meal in menu["meals"]:
+                        for f in meal["foods"]:
+                            self.assertLessEqual(f["grams"], limits.get(f["name"], 250) * 1.4 + 5, f["name"])
+
+    def test_calories_stay_near_the_target_for_every_body(self):
+        for sex, weight, activity in itertools.product(("male", "female"), (100, 160, 200, 250), ("sedentary", "moderate", "active")):
+            for goal, style in itertools.product(("lose", "maintain", "gain"), meal_plans.STYLES):
+                p = self.profile(sex=sex, weight_lb=weight, height_in=70 if sex == "male" else 64, activity=activity, goal=goal)
+                calories = self.build(p, style=style)["summary"][0]
+                self.assertLess(abs(calories["total"] / calories["target"] - 1), 0.1, (sex, weight, activity, goal, style, calories))
 
 
 class MuscleMapTests(Phase2Case):

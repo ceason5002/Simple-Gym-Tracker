@@ -38,5 +38,4 @@ GOALS = [
 
 
 def pages():
-    studies = {**evidence.DRAFT_STUDIES, **evidence.STUDIES}
-    return [{**g, "points": [{"title": t, "text": text, "study": studies[key]} for t, text, key in g["points"]]} for g in GOALS]
+    return [{**g, "points": [{"title": t, "text": text, "study": evidence.STUDIES[key]} for t, text, key in g["points"]]} for g in GOALS]
