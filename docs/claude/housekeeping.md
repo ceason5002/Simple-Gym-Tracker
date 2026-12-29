@@ -45,7 +45,13 @@ tracker/
   workout_library.py EXERCISES, GROUPS, PROGRAMS, alias matching
   splits.py          split names, finding the last day of a split, Copy from last time
   lift_stats.py      records, estimated one-rep max, progress charts, month calendar (all computed, never stored)
-  lifts_views.py     copy, maxes and exercise progress pages
+  lifts_views.py     copy, maxes, exercise progress and muscles worked pages
+  streaks.py         weekly training streak against Profile.weekly_target (computed, never stored)
+  muscle_map.py      sets per muscle and estimated fatigue for one day of a workout
+  drafts.py          REVIEWED switches: content shown only on a development computer until Chris approves it
+  education.py       basics by goal; every point names a study in evidence.py
+  meal_plans.py      sample days sized to the user's targets, from USDA food values
+  learn_views.py     basics by goal and sample meal plan pages
   evidence.py        STUDIES + EXERCISE_EVIDENCE (verified research citations)
   suggestions_views.py  Suggested workouts pages + API
   assistant.py       coach chat: knowledge passages, BM25 search, Groq call with the tool loop
@@ -58,16 +64,16 @@ tracker/
   templatetags/lifts.py  `lb` weight filter
   management/commands/backup_data.py        saves the live database as a dated, verified SQLite file on the Mac
   management/commands/import_sqlite.py      copies a SQLite file into an empty Postgres and verifies every row
-  context_processors.py theme_vars (injects theme CSS tokens)
+  context_processors.py theme_vars (injects theme CSS tokens), show (which reviewed sections to link to)
   tests.py           all tests
   urls.py            every route
 templates/           base.html + page templates + partials (_exercise_row.html, _video_sheet.html, _coach_chat.html,
                      _set_rows.html, _set_row.html, _lift_rows.html, _lift_errors.html, _calendar.html, _trend_chart.html, _record_facts.html,
-                     _workout_tile.html, _one_rep_max_note.html), 404.html
-  nutrition/         dashboard.html, settings.html
+                     _workout_tile.html, _one_rep_max_note.html, _streak.html, _body_map.html, _draft_note.html), 404.html
+  nutrition/         dashboard.html, settings.html, meal_plan.html
 static/              styles.css, per-feature css/js (nutrition.*, nutrition-settings.css,
                      suggestions.*, theme.*, coach.*, landing.css, dumbbell.js,
-                     stepper.js, set-rows.js, lifts.css, trend.js), favicon.svg + favicon.png
+                     stepper.js, set-rows.js, lifts.css, trend.js, learn.css, muscles.css), favicon.svg + favicon.png
 docs/coach_knowledge/  coach knowledge docs (markdown, split by "## " heading)
 DEPLOY_PYTHONANYWHERE.md   fallback hosting guide
 DEPLOY_VERCEL.md     guide for the live site (Vercel + Supabase); vercel.json picks the region next to the database
@@ -130,6 +136,8 @@ python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on d
   `LiftEntry.objects.with_sets(user=...)`. Progress and volume use `entry.working_sets()`, which skips warm-ups.
 - **Records are worked out from the log, not stored.** Only maxes the user types in are saved (`ManualMax`).
   Group exercises for records with `workout_library.exact_key()`; `match_exercise()` is looser and is for suggestions.
+- **New advice waits for review.** Programs, education and meal plans sit behind `drafts.REVIEWED`. Only Chris approves
+  them; approving is changing that section to `True`.
 - **Weeks start on Monday** everywhere the app counts training days.
 - **Changes only happen on POST.** That includes logging out.
 - **Validate on the server** with explicit ranges and max lengths, even when the front end validates too.
@@ -190,4 +198,12 @@ Keep this list current. Remove items when resolved.
 - Live since 2026-12-26 on Vercel (`vitality-lifts.vercel.app`; `simple-gym-tracker-pearl.vercel.app` also works) with
   Supabase. Vercel publishes the `v2` branch, so pushing `v2` updates the live site. PythonAnywhere is a fallback copy.
 - The Vercel variables also apply to Preview, so don't push other branches until Chris unticks Preview.
+- UNFINISHED (2026-12-29): the Supabase password was reset, but `DATABASE_URL` in Vercel was saved with square brackets
+  in it, so every new build fails. The live site still runs the 2026-12-28 build with the old password and could lose its
+  database at any time. Fix: save the full address with no `[ ]`, then redeploy. Don't push `v2` until then.
+- Phases 3 to 5 are built locally and not pushed. Migration 0012 (`weekly_target`) must be applied to Supabase before `v2` is pushed.
+- Waiting for Chris's review in `drafts.py`: four programs, the basics-by-goal page and the sample meal plans.
+- `STUDIES["frequency"]` (2016) says training a muscle twice a week beats once. The same authors' 2019 update
+  (PubMed 30558493, 25 studies) found no meaningful difference when total sets are equal. Chris to decide on the wording.
+- The 3D muscle map is not built. It needs a model download Chris has to approve (Z-Anatomy, CC BY-SA 4.0). The front and back drawing works without it.
 - There is no password reset yet. It waits for the V2 Phase 7 sign-in decision.
