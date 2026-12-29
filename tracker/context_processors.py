@@ -1,3 +1,4 @@
+from . import drafts
 from .theme import THEMES, build_custom
 
 
@@ -9,3 +10,8 @@ def theme_vars(request):
     if key == "custom" and profile:
         return {"theme_vars": build_custom(profile.custom_theme), "theme_key": key}
     return {"theme_vars": THEMES.get(key, THEMES["dark_gray"]), "theme_key": key}
+
+
+def drafts_shown(request):
+    """Which reviewed (or, on a development computer, draft) sections to link to."""
+    return {"show": {name: drafts.shown(name) for name in drafts.REVIEWED}}

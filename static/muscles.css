@@ -1,0 +1,27 @@
+/* Body map and fatigue estimate. Red is a fixed meaning here, like the macro ring colors. */
+:root{--worked:#e5383b; --worked-light:color-mix(in srgb, var(--worked) 42%, var(--card))}
+.muscle-grid{display:grid; gap:20px; align-items:start}
+.muscle-grid > div{min-width:0}
+@media(min-width:760px){ .muscle-grid{grid-template-columns:1fr 1fr} }
+.body-map{display:flex; justify-content:center; gap:8px}
+.body-map figure{margin:0; flex:1; max-width:190px; text-align:center}
+.body-map svg{display:block; width:100%; height:auto}
+.body-map figcaption{font-size:13px; color:var(--muted); margin-top:4px}
+.bm-skin{fill:color-mix(in srgb, var(--text) 12%, var(--card))}
+.bm{fill:color-mix(in srgb, var(--text) 24%, var(--card)); stroke:var(--card); stroke-width:1.5}
+.bm.primary{fill:var(--worked)}
+.bm.secondary{fill:var(--worked-light)}
+.bm-line{fill:none; stroke:var(--card); stroke-width:1.2; opacity:.7}
+.bm-key{display:flex; justify-content:center; flex-wrap:wrap; gap:6px 18px; margin-top:12px; font-size:13px; color:var(--muted)}
+.bm-key span{display:inline-flex; align-items:center; gap:7px}
+.bm-key i{width:14px; height:14px; border-radius:4px}
+.bm-key .primary{background:var(--worked)}
+.bm-key .secondary{background:var(--worked-light)}
+.muscle-cell{white-space:normal !important}
+.fatigue-list{list-style:none; margin:14px 0 0; padding:0}
+.fatigue-list li{padding:12px 0; border-bottom:1px solid var(--border)}
+.fatigue-list li:last-child{border:0}
+.fatigue-top{display:flex; justify-content:space-between; gap:12px}
+.fatigue-list p{margin:6px 0 0}
+.fatigue-bar{height:8px; margin-top:8px; border-radius:8px; overflow:hidden; background:color-mix(in srgb, var(--text) 10%, transparent)}
+.fatigue-bar i{display:block; height:100%; border-radius:8px; background:var(--worked)}

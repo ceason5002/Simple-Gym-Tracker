@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load static %}
+{% block body_class %}nutri{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'nutrition.css' %}"><link rel="stylesheet" href="{% static 'learn.css' %}">{% endblock %}
+{% block content %}
+<div class="n-wrap">
+<header class="reveal" style="margin-top:28px">
+  <span class="eyebrow" style="display:flex"><span class="dot"></span>NutrientAI</span>
+  <h1>Sample meal plan</h1>
+  <p class="muted">One example day, with portions sized to {% if targets.complete %}your{% else %}example{% endif %} targets. Swap foods you don't like or can't eat.</p>
+</header>
+{% include "_draft_note.html" %}
+<nav class="learn-nav reveal" aria-label="Goal">{% for k, n in goals.items %}<a class="pill{% if k == goal %} is-active{% endif %}" href="?goal={{ k }}&amp;style={{ style }}"{% if k == goal %} aria-current="true"{% endif %}>{{ n }}</a>{% endfor %}</nav>
+<nav class="learn-nav reveal" aria-label="Style">{% for k, n in styles.items %}<a class="pill{% if k == style %} is-active{% endif %}" href="?goal={{ goal }}&amp;style={{ k }}"{% if k == style %} aria-current="true"{% endif %}>{{ n }}</a>{% endfor %}</nav>
+{% if not targets.complete %}<div class="n-nudge">These are example numbers. <a href="{% url 'nutrition_settings' %}">Add your stats and goal</a> for your own.</div>
+{% elif not own_goal %}<div class="n-nudge">This isn't your current goal. <a href="{% url 'nutrition_settings' %}">Change your goal</a> to make these your daily targets.</div>{% endif %}
+
+<section class="card reveal" aria-labelledby="total-title">
+  <h2 id="total-title">The day in total</h2>
+  <div class="table-wrap"><table class="table num">
+    <thead><tr><th></th><th>This plan</th><th>Target</th></tr></thead>
+    <tbody>{% for s in plan.summary %}<tr><td>{{ s.label }}</td><td>{{ s.total }} {{ s.unit }}</td><td>{{ s.target }} {{ s.unit }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if plan.raised %}<p class="muted small-text">Your target is under {{ floor }} calories. Sample plans never go lower than that.</p>
+  {% elif not plan.close %}<p class="muted small-text">These foods can't quite match your targets, so use this as a starting point and adjust it.</p>{% endif %}
+</section>
+{% for m in plan.meals %}
+<section class="card reveal" aria-labelledby="meal-{{ forloop.counter }}">
+  <div class="plan-meal"><h2 id="meal-{{ forloop.counter }}">{{ m.name }}</h2><span class="muted num">{{ m.calories }} kcal</span></div>
+  <ul class="meal-list">{% for f in m.foods %}<li><a href="{{ f.url }}" target="_blank" rel="noopener">{{ f.name }}</a><span class="num">{{ f.grams }} g <span class="muted">{{ f.oz }} oz</span></span></li>{% endfor %}</ul>
+</section>
+{% endfor %}
+<p class="muted learn-foot">Nutrition numbers come from USDA FoodData Central (tap a food to see its entry). Weigh foods as described, cooked or dry. General guidance, not medical advice. Check for allergies, and talk to a doctor or dietitian first if you have a health condition such as diabetes or kidney disease, are pregnant, or have had an eating disorder.</p>
+<a class="pill back" href="{% url 'nutrition' %}">← Back to NutrientAI</a>
+</div>
+{% endblock %}

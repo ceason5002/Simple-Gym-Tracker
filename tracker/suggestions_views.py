@@ -6,9 +6,9 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from . import coach, evidence, splits
+from . import coach, drafts, evidence, splits
 from .models import LiftEntry, PlannedExercise, VideoCache
-from .workout_library import EXERCISES, GROUPS, PROGRAMS, get_day
+from .workout_library import DRAFT_PROGRAMS, EXERCISES, GROUPS, PROGRAMS, get_day
 
 
 def _histories(user):
@@ -47,7 +47,7 @@ def suggestions(request):
     for pid, p in PROGRAMS.items():
         programs.append({
             "id": pid, **{k: p[k] for k in ("name", "blurb", "level", "days_per_week")},
-            "active": pid == program_id,
+            "active": pid == program_id, "draft": pid in DRAFT_PROGRAMS and drafts.waiting("programs"),
             "days": [{"id": d["id"], "name": d["name"], "focus": [GROUPS[g] for g in d["focus"]],
                       "exercises": _with_evidence(coach.plan_for_day(d, histories))} for d in p["days"]],
         })
@@ -88,7 +88,7 @@ def start_workout(request):
     base = f"{day['name']} · {timezone.localdate():%b %-d}"
     with transaction.atomic():
         try:
-            # Every built-in program day without a split in its name (the 5x5 days) trains the whole body
+            # Every built-in program day without a split in its name (5x5, dumbbell days) trains the whole body
             workout = splits.new_workout(request.user, base, splits.guess(day["name"]) or "full_body")
         except IntegrityError:
             messages.error(request, "Couldn't create that workout. Try again.")

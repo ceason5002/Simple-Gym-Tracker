@@ -11,6 +11,7 @@ load_dotenv(BASE_DIR / ".env")
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-only-change-me")
 ON_VERCEL = bool(os.getenv("VERCEL"))
 DEBUG = os.getenv("DJANGO_DEBUG", "0" if ON_VERCEL else "1") == "1"
+SHOW_DRAFTS = DEBUG      # content waiting for review (tracker/drafts.py) shows only on a development computer
 ALLOWED_HOSTS = [".onrender.com", ".pythonanywhere.com", ".vercel.app", "localhost", "127.0.0.1"]
 CSRF_TRUSTED_ORIGINS = ["https://*.onrender.com", "https://*.pythonanywhere.com", "https://*.vercel.app"]
 
@@ -68,6 +69,7 @@ TEMPLATES = [
                 "django.template.context_processors.tz",
                 "django.contrib.messages.context_processors.messages",
                 "tracker.context_processors.theme_vars",
+                "tracker.context_processors.drafts_shown",
             ],
         },
     },

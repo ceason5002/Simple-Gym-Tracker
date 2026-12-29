@@ -1,0 +1,24 @@
+/* Basics by goal, and the sample meal plan */
+.learn-nav{display:flex; flex-wrap:wrap; gap:8px; margin-top:12px}
+.learn-nav .pill.is-active{background:var(--accent-soft); border-color:color-mix(in srgb, var(--accent) 60%, var(--text))}
+.learn-goal{scroll-margin-top:90px}
+.learn-goal > p{margin:0}
+.learn-point{padding:16px 0; border-bottom:1px solid var(--border)}
+.learn-point h3{margin:0 0 6px; font-size:16px}
+.learn-point p{margin:0; font-size:15px; line-height:1.6; max-width:68ch}
+.learn-point details{margin-top:4px}
+.learn-point summary{cursor:pointer; padding:8px 0; font-size:13px; font-weight:600; color:var(--muted)}
+.learn-point details p{font-size:13px; margin-bottom:6px}
+.learn-point a{text-decoration:underline; text-underline-offset:3px}
+.learn-links{margin-top:16px}
+.learn-links:empty{display:none}
+.learn-foot{margin:22px 2px; font-size:13px; line-height:1.55}
+.small-text{margin:12px 0 0; font-size:13px}
+.plan-meal{display:flex; align-items:baseline; justify-content:space-between; gap:12px}
+.plan-meal h2{margin:0}
+.meal-list{list-style:none; margin:10px 0 0; padding:0; font-size:15px}
+.meal-list li{display:flex; justify-content:space-between; gap:14px; padding:10px 0; border-bottom:1px solid var(--border)}
+.meal-list li:last-child{border:0}
+.meal-list a{text-decoration:underline; text-decoration-color:color-mix(in srgb, var(--text) 35%, transparent); text-underline-offset:3px}
+.meal-list li > span{white-space:nowrap; font-weight:600}
+.meal-list .muted{font-weight:400; font-size:13px; margin-left:4px}

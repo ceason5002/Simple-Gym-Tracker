@@ -20,7 +20,8 @@ from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from . import database, dbcopy, lift_stats, login_limit, nutrition, splits
+from . import (coach, database, dbcopy, drafts, education, evidence, lift_stats, login_limit, meal_plans, muscle_map, nutrition,
+               splits, streaks, workout_library)
 from .management.commands import backup_data
 from .models import FoodLogEntry, NutritionProfile, Profile, SavedFood, WaterLog
 
@@ -1734,3 +1735,252 @@ class BackupTests(TransactionTestCase):
                 mock.patch.dict("os.environ"):
             os.environ.pop("DATABASE_URL", None)
             self.assertEqual(database.from_url(backup_data.ask_for_address())["PASSWORD"], "p@ss/word")
+
+
+# ---------------------------------------------------------------------------
+# V2 phases 3 to 5: streaks, reviewed content, muscle map
+# ---------------------------------------------------------------------------
+
+class StreakLogicTests(TestCase):
+    TODAY = _dt.date(2026, 12, 23)      # a Wednesday; its week starts Monday the 21st
+
+    def run_for(self, weeks, target=2, today=None):
+        """weeks: {weeks ago: training days that week}, days filled from Monday."""
+        days = {_dt.date(2026, 12, 21) - _dt.timedelta(weeks=w) + _dt.timedelta(days=i) for w, n in weeks.items() for i in range(n)}
+        return streaks.summary(days, target, today or self.TODAY)
+
+    def test_no_training(self):
+        s = self.run_for({})
+        self.assertEqual((s["current"], s["best"], s["left"], s["hit"]), (0, 0, 2, False))
+
+    def test_unfinished_week_neither_counts_nor_breaks(self):
+        s = self.run_for({0: 1, 1: 2, 2: 3})
+        self.assertEqual((s["current"], s["done"], s["left"], s["possible"]), (2, 1, 1, True))
+
+    def test_this_week_counts_once_hit(self):
+        self.assertEqual(self.run_for({0: 2, 1: 2, 2: 2})["current"], 3)
+
+    def test_a_missed_week_breaks_it_but_best_is_kept(self):
+        s = self.run_for({1: 2, 2: 1, 3: 2, 4: 2, 5: 2})
+        self.assertEqual((s["current"], s["best"]), (1, 3))
+        self.assertEqual(self.run_for({2: 2})["current"], 0)
+
+    def test_a_week_that_cannot_be_reached(self):
+        sunday = _dt.date(2026, 12, 27)
+        self.assertTrue(self.run_for({0: 1}, 2, sunday)["possible"])       # today is still free
+        self.assertFalse(self.run_for({0: 1}, 3, sunday)["possible"])
+        trained_today = streaks.summary({sunday}, 2, sunday)
+        self.assertFalse(trained_today["possible"])
+
+    def test_streak_crosses_new_year(self):
+        days = {_dt.date(2026, 12, 21), _dt.date(2026, 12, 28), _dt.date(2027, 1, 4)}
+        self.assertEqual(streaks.summary(days, 1, _dt.date(2027, 1, 5))["current"], 3)
+
+
+class StreakPageTests(Phase2Case):
+    def test_uses_the_users_time_zone_and_only_their_lifts(self):
+        w = self.workout("Push")
+        # 11 pm Sunday in New York is already Monday in UTC: it must count for the earlier week
+        self.lift(w, "Bench press", "2026-12-20 23:00", (100, 5))
+        self.lift(self.workout("Theirs", user=self.other), "Bench press", "2026-12-22 12:00", (100, 5))
+        s = streaks.for_user(self.user, timezone.localdate())
+        with timezone.override(ZoneInfo("America/New_York")):
+            s = streaks.for_user(self.user, timezone.localdate())
+        self.assertEqual(s["done"], 0)
+        self.user.profile.weekly_target = 1
+        self.user.profile.save()
+        self.assertContains(self.client.get(reverse("dashboard")), "1-week streak")
+
+    def test_change_target(self):
+        url = reverse("set_weekly_target")
+        self.assertRedirects(self.client.post(url, {"target": "5"}), reverse("dashboard"))
+        self.assertEqual(Profile.objects.get(user=self.user).weekly_target, 5)
+        for bad in ("0", "8", "-1", "x", "", "3.5", "\u0663"):
+            self.assertEqual(self.client.post(url, {"target": bad}).status_code, 400, bad)
+        self.assertEqual(Profile.objects.get(user=self.user).weekly_target, 5)
+        self.assertEqual(Profile.objects.get(user=self.other).weekly_target, 3)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.client.logout()
+        self.assertIn(reverse("login"), self.client.post(url, {"target": "2"}).url)
+
+
+@override_settings(STORAGES=PLAIN_STATIC, SHOW_DRAFTS=False)
+class ReviewedContentTests(TestCase):
+    PAGES = {"education": "learn", "meal_plans": "nutrition_meal_plan"}
+
+    def setUp(self):
+        self.user = User.objects.create_user("content", password="x")
+        self.client.force_login(self.user)
+
+    def test_drafts_stay_off_the_live_site(self):
+        for section, name in self.PAGES.items():
+            with mock.patch.dict(drafts.REVIEWED, {section: False}):
+                self.assertEqual(self.client.get(reverse(name)).status_code, 404)
+                self.assertNotContains(self.client.get(reverse("nutrition")), reverse(name))
+                with override_settings(SHOW_DRAFTS=True):
+                    self.assertContains(self.client.get(reverse(name)), "Waiting for review")
+            with mock.patch.dict(drafts.REVIEWED, {section: True}):
+                self.assertNotContains(self.client.get(reverse(name)), "Waiting for review")
+                self.assertContains(self.client.get(reverse("nutrition")), reverse(name))
+
+    def test_login_required(self):
+        self.client.logout()
+        for name in self.PAGES.values():
+            self.assertIn(reverse("login"), self.client.get(reverse(name)).url)
+
+    def test_every_point_has_a_source(self):
+        for g in education.pages():
+            for p in g["points"]:
+                self.assertTrue(p["study"]["url"].startswith("https://"), p["title"])
+        self.assertEqual(set(evidence.DRAFT_STUDIES) & {"volume", "frequency", "one_rep_max"}, set())
+
+    @override_settings(SHOW_DRAFTS=True)
+    def test_meal_plan_page_ignores_bad_choices(self):
+        r = self.client.get(reverse("nutrition_meal_plan"), {"goal": "<b>", "style": "x"})
+        self.assertEqual((r.context["goal"], r.context["style"]), ("maintain", "mixed"))
+        self.assertContains(r, "not medical advice")
+        self.assertEqual(self.client.get(reverse("nutrition_meal_plan"), {"goal": "gain", "style": "vegetarian"}).status_code, 200)
+
+
+class DraftProgramTests(TestCase):
+    def test_programs_are_complete(self):
+        lib = workout_library
+        for pid, p in lib.DRAFT_PROGRAMS.items():
+            self.assertLessEqual({"name", "blurb", "level", "days_per_week", "days"}, set(p))
+            self.assertLessEqual(len(pid), 30)
+            for d in p["days"]:
+                self.assertLessEqual(set(d["focus"]), set(lib.GROUPS))
+                for ex, sets, reps in d["exercises"]:
+                    self.assertIn(ex, lib.EXERCISES)
+        for d in lib.DRAFT_PROGRAMS["dumbbell"]["days"]:
+            self.assertLessEqual({lib.EXERCISES[x]["equipment"] for x, _, _ in d["exercises"]}, {"dumbbell", "bodyweight"})
+
+    def test_new_dumbbell_lifts_are_not_mixed_with_barbell_lifts(self):
+        m = workout_library.match_exercise
+        self.assertEqual([m("Dumbbell RDL"), m("rdl"), m("Goblet Squat"), m("squat")], ["db_rdl", "rdl", "goblet_squat", "squat"])
+
+    def test_next_day_rotates_through_every_day(self):
+        programs = {**workout_library.PROGRAMS, **workout_library.DRAFT_PROGRAMS}
+        for pid, p in programs.items():
+            with mock.patch.dict(workout_library.PROGRAMS, programs):
+                entries, seen, today = [], [], _dt.date(2026, 11, 18)
+                for step in range(len(p["days"]) * 3):
+                    day, _ = coach.next_day(pid, coach.build_history(entries), today)
+                    seen.append(day["id"])
+                    entries += [_entry(workout_library.EXERCISES[x]["name"], 50, 8, 3, 0, today) for x, _, _ in day["exercises"]]
+                    today += _dt.timedelta(days=1 if step % 3 else 2)
+            self.assertEqual(set(seen), {d["id"] for d in p["days"]}, (pid, seen))
+
+
+class MealPlanTests(TestCase):
+    def profile(self, **kw):
+        return NutritionProfile(**{"sex": "male", "age": 30, "height_in": 70, "weight_lb": 180, "activity": "moderate", "goal": "maintain", **kw})
+
+    def build(self, p, goal=None, style="mixed"):
+        return meal_plans.build(goal or p.goal, style, meal_plans.targets_for(p, goal or p.goal))
+
+    def test_matches_targets(self):
+        for goal in ("lose", "maintain", "gain"):
+            for style in meal_plans.STYLES:
+                plan = self.build(self.profile(goal=goal), style=style)
+                self.assertTrue(plan["close"], (goal, style, plan["summary"]))
+
+    def test_never_under_the_calorie_floor(self):
+        for weight in (80, 100, 140, 300):
+            for override in (None, 500, 1190):
+                for style in meal_plans.STYLES:
+                    p = self.profile(sex="female", age=75, height_in=58, weight_lb=weight, activity="sedentary", goal="lose", calorie_override=override)
+                    self.assertGreaterEqual(self.build(p, style=style)["total"]["calories"], nutrition.MIN_CALORIES)
+
+    def test_another_goal_ignores_typed_in_targets_and_changes_nothing(self):
+        p = self.profile(calorie_override=3000)
+        self.assertEqual(meal_plans.targets_for(p, "maintain").calories, 3000)
+        self.assertLess(meal_plans.targets_for(p, "lose").calories, 3000)
+        self.assertEqual((p.goal, p.calorie_override), ("maintain", 3000))
+
+    def test_works_without_stats(self):
+        blank = NutritionProfile()
+        got = [meal_plans.targets_for(blank, g).calories for g in ("lose", "maintain", "gain")]
+        self.assertEqual(got, [1500, 2000, 2300])
+
+    def test_food_numbers_add_up(self):
+        for key, (name, _, kcal, protein, carbs, fat) in meal_plans.FOODS.items():
+            self.assertLess(abs(kcal - (4 * protein + 4 * carbs + 9 * fat)), max(20, kcal * 0.13), name)
+
+    def test_vegetarian_has_no_meat_or_fish(self):
+        used = {f for _, foods in meal_plans.MENUS["vegetarian"] for f, _, _ in foods}
+        self.assertFalse(used & {"chicken", "salmon", "tuna"})
+
+
+class MuscleMapTests(Phase2Case):
+    def page(self, w, **q):
+        return self.client.get(reverse("muscles", args=[w.id]), q)
+
+    def fatigue(self, w, **q):
+        return {f["name"]: f for f in self.page(w, **q).context["fatigue"]}
+
+    def test_sets_per_muscle(self):
+        w = self.workout("Push", "push")
+        self.lift(w, "Bench press", "2026-12-25 18:00", (45, 10, None, True), (135, 8), (135, 8))
+        self.lift(w, "Triceps pushdown", "2026-12-25 18:20", (50, 10))
+        self.lift(w, "Sled drag", "2026-12-25 18:30", (90, 5))
+        r = self.page(w)
+        self.assertEqual({x["key"]: (x["level"], x["sets"]) for x in r.context["rows"]},
+                         {"chest": ("primary", 2), "triceps": ("primary", 2), "shoulders": ("secondary", 1)})
+        self.assertEqual(r.context["unmatched"], ["Sled drag"])
+        self.assertContains(r, 'class="bm primary"')
+
+    def test_fatigue_formula(self):
+        w = self.workout("Push")
+        self.lift(w, "Bench press", "2026-12-18 18:00", (150, 10, 0))        # 200 lb estimated max
+        self.lift(w, "Bench press", "2026-12-25 18:00", (150, 9, 1), (150, 6, 0))      # last set: 180
+        f = self.fatigue(w)["Bench press"]
+        self.assertEqual((round(f["pre"]), round(f["post"]), f["percent"]), (200, 180, 10))
+
+    def test_todays_sets_are_not_the_earlier_max_and_stronger_is_zero(self):
+        w = self.workout("Push")
+        self.lift(w, "Bench press", "2026-12-18 18:00", (100, 5, 0))
+        self.lift(w, "Bench press", "2026-12-25 18:00", (300, 5, 0), (150, 5, 0))
+        self.assertEqual(self.fatigue(w)["Bench press"]["percent"], 0)
+
+    def test_not_enough_data(self):
+        w = self.workout("Mix")
+        self.lift(w, "Bench press", "2026-12-18 18:00", (100, 5, 0))
+        self.lift(w, "Bench press", "2026-12-25 18:00", (100, 5))            # no RIR
+        self.lift(w, "Squat", "2026-12-25 18:10", (200, 5, 1))               # nothing earlier
+        self.lift(w, "Pull-up", "2026-12-25 18:20", (0, 8, 1))               # bodyweight
+        self.lift(w, "Leg press", "2026-12-18 18:20", (200, 5, 1))
+        self.lift(w, "Leg press", "2026-12-25 18:20", (200, 10, 3))          # too long
+        f = self.fatigue(w)
+        self.assertEqual({n: x["percent"] for n, x in f.items()}, dict.fromkeys(f, None))
+        for name, part in (("Bench press", "RIR"), ("Squat", "no earlier max"), ("Pull-up", "no added weight"), ("Leg press", "too long")):
+            self.assertIn(part, f[name]["why"])
+        self.assertContains(self.page(w), "Not enough data", count=4)
+
+    def test_typed_in_max_counts_only_from_before(self):
+        w = self.workout("Push")
+        e = self.lift(w, "Bench press", "2026-12-25 18:00", (90, 1, 0))
+        m = ManualMax.objects.create(user=self.user, exercise=e.exercise, weight=100, reps=1, date=_dt.date(2026, 12, 25))
+        self.assertIsNone(self.fatigue(w)["Bench press"]["percent"])
+        ManualMax.objects.filter(pk=m.pk).update(date=_dt.date(2026, 12, 1))
+        self.assertEqual(self.fatigue(w)["Bench press"]["percent"], 10)
+
+    def test_picks_a_day(self):
+        w = self.workout("Push")
+        self.lift(w, "Bench press", "2026-12-18 18:00", (100, 5))
+        self.lift(w, "Squat", "2026-12-25 18:00", (100, 5))
+        keys = lambda **q: [r["key"] for r in self.page(w, **q).context["rows"]][:1]
+        self.assertEqual([keys(), keys(day="2026-12-18"), keys(day="nope"), keys(day="2020-01-01")], [["quads"], ["chest"], ["quads"], ["quads"]])
+
+    def test_empty_workout(self):
+        self.assertContains(self.page(self.workout("New")), "Log a lift")
+
+    def test_owner_only(self):
+        theirs = self.workout("Theirs", user=self.other)
+        self.lift(theirs, "Bench press", "2026-12-18 18:00", (500, 1, 0))
+        self.assertEqual(self.page(theirs).status_code, 404)
+        mine = self.workout("Mine")
+        self.lift(mine, "Bench press", "2026-12-25 18:00", (100, 1, 0))
+        self.assertIsNone(self.fatigue(mine)["Bench press"]["percent"])      # their max must not leak in
+        self.client.logout()
+        self.assertIn(reverse("login"), self.page(mine).url)

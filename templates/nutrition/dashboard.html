@@ -104,6 +104,13 @@
     </div>
   </div>
 
+  {% if show.meal_plans or show.education %}
+  <div class="n-links reveal">
+    {% if show.meal_plans %}<a class="pill" href="{% url 'nutrition_meal_plan' %}">Sample meal plan</a>{% endif %}
+    {% if show.education %}<a class="pill" href="{% url 'learn' %}">Basics by goal</a>{% endif %}
+  </div>
+  {% endif %}
+
   <!-- Log -->
   <section class="log reveal" aria-labelledby="log-title">
     <div class="log-head">

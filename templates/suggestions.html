@@ -85,6 +85,7 @@
   <!-- Programs -->
   <section class="reveal" aria-labelledby="prog-title">
     <h2 id="prog-title" class="s-h2">Programs</h2>
+    {% if show.education %}<p class="muted small" style="margin:6px 2px 0">Not sure which fits your goal? <a href="{% url 'learn' %}" style="text-decoration:underline">Read the basics by goal</a>.</p>{% endif %}
     <div class="programs">
       {% for p in programs %}
         <article class="card program{% if p.active %} is-active{% endif %}">
@@ -92,7 +93,7 @@
             <div>
               <h3>{{ p.name }}</h3>
               <p class="muted">{{ p.blurb }}</p>
-              <div class="chips"><span class="mchip">{{ p.level }}</span><span class="mchip">{{ p.days_per_week }} days/week</span></div>
+              <div class="chips"><span class="mchip">{{ p.level }}</span><span class="mchip">{{ p.days_per_week }} days/week</span>{% if p.draft %}<span class="mchip">Waiting for review</span>{% endif %}</div>
             </div>
             {% if p.active %}
               <span class="badge following">Following</span>

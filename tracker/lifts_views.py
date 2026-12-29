@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import coach, evidence, lift_stats, splits
+from . import coach, evidence, lift_stats, muscle_map, splits
 from .forms import MAX_SETS, MaxDateForm, MaxFormSet
 from .models import Exercise, LiftEntry, ManualMax, Workout
 
@@ -130,4 +130,30 @@ def progress(request, exercise_id):
     return render(request, "exercise_progress.html", {
         "stats": stats, "charts": [c for c in charts if c], "sessions": shown[::-1], "more": len(stats.sessions) - len(shown),
         "study": evidence.STUDIES["one_rep_max"], "max_reps": lift_stats.E1RM_MAX_REPS,
+    })
+
+
+# ---------- muscles worked ----------
+
+@login_required
+def muscles(request, workout_id):
+    """One day of a workout, because the same workout can be logged on several days. ?day=2026-12-18, else the latest."""
+    workout = get_object_or_404(Workout, id=workout_id, user=request.user)
+    lifts = LiftEntry.objects.with_sets(user=request.user, workout=workout).order_by("logged_at", "id")
+    days = sorted({timezone.localtime(e.logged_at).date() for e in lifts}, reverse=True)
+    try:
+        day = dt.date.fromisoformat(request.GET.get("day", ""))
+    except ValueError:
+        day = None
+    day = day if day in days else (days[0] if days else None)
+    shown = [e for e in lifts if timezone.localtime(e.logged_at).date() == day]
+    rows, unmatched = muscle_map.muscles(shown)
+    fatigue = []
+    if shown:
+        earlier = LiftEntry.objects.with_sets(user=request.user, logged_at__lt=shown[0].logged_at)
+        typed_in = ManualMax.objects.filter(user=request.user, date__lt=day).select_related("exercise")
+        fatigue = muscle_map.fatigue(shown, lift_stats.build(earlier, typed_in))
+    return render(request, "muscles.html", {
+        "workout": workout, "day": day, "days": days[:5], "rows": rows, "unmatched": unmatched, "fatigue": fatigue,
+        "level": {r["key"]: r["level"] for r in rows}, "study": evidence.STUDIES["one_rep_max"],
     })

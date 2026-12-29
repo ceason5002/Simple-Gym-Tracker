@@ -375,3 +375,5 @@ body:not(.fab-on) .fab{opacity:0; visibility:hidden; transform:scale(.6)}
 .mini-actions .pill{flex:1; justify-content:center; cursor:pointer; font-family:inherit; font-size:15px; color:var(--text)}
 .mini-actions .w-submit{flex:1.4; width:auto; margin:0}
 .mini-actions .pill::after{display:none}
+
+.n-links{display:flex; flex-wrap:wrap; gap:8px; margin-top:18px}

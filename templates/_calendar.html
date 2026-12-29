@@ -26,6 +26,7 @@
       <thead><tr><th>Lift</th><th>Sets</th><th><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>{% include "_lift_rows.html" with lifts=day_lifts show_workout=True %}</tbody>
     </table></div>
+    <div class="lift-links">{% for w in day_workouts %}<a class="pill" href="{% url 'muscles' w.id %}?day={{ cal.chosen|date:'Y-m-d' }}">Muscles worked{% if day_workouts|length > 1 %}: {{ w.name }}{% endif %}</a>{% endfor %}</div>
   {% else %}
     <div class="empty muted">{% if has_lifts %}No lifts logged this month.{% else %}No lift history yet.{% endif %}</div>
   {% endif %}

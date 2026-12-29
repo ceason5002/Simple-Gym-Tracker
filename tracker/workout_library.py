@@ -4,6 +4,7 @@ Exercises: id -> {name, primary, secondary, equipment, aliases, lower}
   primary/secondary are muscle groups from GROUPS; `lower` marks lower-body lifts (bigger weight jumps).
 Programs: id -> {name, blurb, level, days_per_week, days: [{id, name, focus, exercises: [(exercise_id, sets, reps)]}]}
 """
+from . import drafts
 
 GROUPS = {
     "chest": "Chest", "back": "Back", "shoulders": "Shoulders", "biceps": "Biceps", "triceps": "Triceps",
@@ -50,11 +51,13 @@ EXERCISES = {
     # Legs
     "squat": _ex("Back Squat", "quads", ("glutes", "hamstrings", "core"), aliases=("squat", "squats", "barbell squat", "high bar squat", "low bar squat"), lower=True),
     "front_squat": _ex("Front Squat", "quads", ("glutes", "core"), aliases=("front squats",), lower=True),
+    "goblet_squat": _ex("Goblet Squat", "quads", ("glutes", "core"), "dumbbell", ("goblet squats", "dumbbell squat", "db squat"), lower=True),
     "leg_press": _ex("Leg Press", "quads", ("glutes",), "machine", ("leg press machine",), lower=True),
     "split_squat": _ex("Bulgarian Split Squat", "quads", ("glutes",), "dumbbell", ("split squat", "bss", "rear foot elevated split squat"), lower=True),
     "lunge": _ex("Walking Lunge", "quads", ("glutes",), "dumbbell", ("lunge", "lunges", "walking lunges"), lower=True),
     "leg_extension": _ex("Leg Extension", "quads", (), "machine", ("leg extensions", "quad extension")),
     "rdl": _ex("Romanian Deadlift", "hamstrings", ("glutes", "back"), aliases=("rdl", "romanian dl", "stiff leg deadlift"), lower=True),
+    "db_rdl": _ex("Dumbbell Romanian Deadlift", "hamstrings", ("glutes", "back"), "dumbbell", ("db rdl", "dumbbell rdl", "db romanian deadlift"), lower=True),
     "leg_curl": _ex("Leg Curl", "hamstrings", (), "machine", ("hamstring curl", "lying leg curl", "seated leg curl")),
     "hip_thrust": _ex("Hip Thrust", "glutes", ("hamstrings",), aliases=("barbell hip thrust", "glute bridge"), lower=True),
     "calf_raise": _ex("Standing Calf Raise", "calves", (), "machine", ("calf raise", "calf raises", "calves")),
@@ -124,6 +127,74 @@ PROGRAMS = {
         ],
     },
 }
+
+_UPPER, _LOWER = ["chest", "back", "shoulders", "biceps", "triceps"], ["quads", "hamstrings", "glutes", "calves", "core"]
+DRAFT_PROGRAMS = {          # not on the live site until approved (drafts.py)
+    "ppl_upper_lower": {
+        "name": "Push / Pull / Legs + Upper / Lower",
+        "blurb": "Five days a week: one day for each movement pattern, then an upper and a lower day, so each muscle is trained twice.",
+        "level": "Intermediate", "days_per_week": "5",
+        "days": [
+            {"id": "push", "name": "Push", "focus": ["chest", "shoulders", "triceps"], "exercises": [
+                ("bench_press", 4, "5-8"), ("db_shoulder_press", 3, "8-12"), ("cable_fly", 3, "12-15"),
+                ("lateral_raise", 3, "12-15"), ("overhead_ext", 3, "10-12")]},
+            {"id": "pull", "name": "Pull", "focus": ["back", "biceps"], "exercises": [
+                ("barbell_row", 4, "6-10"), ("lat_pulldown", 3, "10-12"), ("face_pull", 3, "15"), ("barbell_curl", 3, "8-12")]},
+            {"id": "legs", "name": "Legs", "focus": _LOWER, "exercises": [
+                ("squat", 4, "5-8"), ("rdl", 3, "8-10"), ("leg_extension", 3, "12-15"), ("calf_raise", 4, "12-15"), ("plank", 3, "45s")]},
+            {"id": "upper", "name": "Upper", "focus": _UPPER, "exercises": [
+                ("incline_db_press", 3, "8-12"), ("pullup", 3, "6-10"), ("ohp", 3, "6-10"),
+                ("seated_row", 3, "10-12"), ("hammer_curl", 2, "10-12"), ("tricep_pushdown", 2, "10-12")]},
+            {"id": "lower", "name": "Lower", "focus": _LOWER, "exercises": [
+                ("leg_press", 3, "10-12"), ("hip_thrust", 3, "8-12"), ("leg_curl", 3, "10-12"),
+                ("calf_raise", 3, "12-15"), ("hanging_leg_raise", 3, "10-15")]},
+        ],
+    },
+    "body_part": {
+        "name": "Body-part split",
+        "blurb": "Five days a week with one main area each day. Long sessions for one muscle, then most of a week to rest it.",
+        "level": "Intermediate", "days_per_week": "5",
+        "days": [
+            {"id": "chest", "name": "Chest", "focus": ["chest"], "exercises": [
+                ("bench_press", 4, "6-8"), ("incline_db_press", 3, "8-12"), ("cable_fly", 3, "12-15")]},
+            {"id": "back", "name": "Back", "focus": ["back"], "exercises": [
+                ("deadlift", 3, "5"), ("pullup", 3, "6-10"), ("barbell_row", 3, "8-10"), ("seated_row", 2, "10-12")]},
+            {"id": "legs", "name": "Legs", "focus": ["quads", "hamstrings", "glutes", "calves"], "exercises": [
+                ("squat", 4, "6-8"), ("leg_press", 3, "10-12"), ("leg_extension", 3, "12-15"),
+                ("rdl", 4, "8-10"), ("leg_curl", 4, "10-12"), ("calf_raise", 5, "12-15")]},
+            {"id": "shoulders", "name": "Shoulders", "focus": ["shoulders", "core"], "exercises": [
+                ("ohp", 4, "6-8"), ("lateral_raise", 4, "12-15"), ("rear_delt_fly", 3, "12-15"), ("cable_crunch", 3, "12-15")]},
+            {"id": "arms", "name": "Arms", "focus": ["biceps", "triceps"], "exercises": [
+                ("barbell_curl", 3, "8-12"), ("hammer_curl", 3, "10-12"), ("close_grip_bench", 3, "6-10"), ("overhead_ext", 3, "10-15")]},
+        ],
+    },
+    "full_body_2x": {
+        "name": "Full Body 2x",
+        "blurb": "Two whole-body sessions a week for busy schedules. Each covers the main lifts, with a few sets for every big muscle.",
+        "level": "Beginner", "days_per_week": "2",
+        "days": [
+            {"id": "two_a", "name": "Full Body 2x A", "focus": ["quads", "chest", "back", "hamstrings"], "exercises": [
+                ("squat", 4, "5-8"), ("bench_press", 4, "6-8"), ("seated_row", 4, "8-12"), ("leg_curl", 3, "10-12"), ("lateral_raise", 2, "12-15")]},
+            {"id": "two_b", "name": "Full Body 2x B", "focus": ["hamstrings", "shoulders", "back", "quads"], "exercises": [
+                ("rdl", 4, "6-10"), ("ohp", 4, "6-8"), ("lat_pulldown", 4, "8-12"), ("leg_press", 3, "10-12"), ("pushup", 2, "8-15")]},
+        ],
+    },
+    "dumbbell": {
+        "name": "Dumbbells only",
+        "blurb": "Three whole-body sessions you can do at home with dumbbells and a bench.",
+        "level": "Beginner to intermediate", "days_per_week": "3",
+        "days": [
+            {"id": "db_a", "name": "Dumbbell A", "focus": ["back", "quads", "chest"], "exercises": [
+                ("goblet_squat", 3, "8-12"), ("db_bench", 3, "8-12"), ("db_row", 3, "8-12"), ("lateral_raise", 3, "12-15"), ("plank", 3, "45s")]},
+            {"id": "db_b", "name": "Dumbbell B", "focus": ["back", "hamstrings", "shoulders", "biceps", "triceps"], "exercises": [
+                ("db_rdl", 3, "8-12"), ("db_shoulder_press", 3, "8-12"), ("db_row", 3, "8-12"), ("db_curl", 3, "10-12"), ("overhead_ext", 3, "10-12")]},
+            {"id": "db_c", "name": "Dumbbell C", "focus": ["back", "quads", "chest"], "exercises": [
+                ("split_squat", 3, "8-12"), ("incline_db_press", 3, "8-12"), ("db_row", 3, "8-12"), ("hammer_curl", 2, "10-12"), ("pushup", 2, "8-15")]},
+        ],
+    },
+}
+if drafts.shown("programs"):
+    PROGRAMS.update(DRAFT_PROGRAMS)
 
 
 # ---------------------------------------------------------------------------

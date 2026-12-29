@@ -155,10 +155,12 @@ def next_day(program_id, histories, today):
 
     def score(day):
         # Rank by the day's main muscle (first in focus); never-trained counts as most rested.
-        # Ties are broken by the average rest of the other focus muscles.
+        # Ties go to the day whose own exercises were done longest ago (so Upper B follows Upper A), then to the
+        # average rest of the other focus muscles.
         main = rec[day["focus"][0]]
+        ages = [(today - histories[x].last.date).days if x in histories and histories[x].last else 1000 for x, _, _ in day["exercises"]]
         others = [rec[g] for g in day["focus"][1:] if rec[g] is not None]
-        return (1000 if main is None else main, sum(others) / len(others) if others else 0)
+        return (1000 if main is None else main, sum(ages) / len(ages), sum(others) / len(others) if others else 0)
 
     ranked = sorted(prog["days"], key=score, reverse=True)
     day = ranked[0]

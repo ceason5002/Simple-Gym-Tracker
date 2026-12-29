@@ -1,0 +1,18 @@
+{# Weekly streak. Expects `streak` from streaks.for_user() and `target_choices`. #}
+<section class="card reveal streak" aria-labelledby="streak-title">
+  <div class="streak-main">
+    <span class="streak-num" aria-hidden="true">{{ streak.current }}</span>
+    <div>
+      <h2 id="streak-title">{% if streak.current %}{{ streak.current }}-week streak{% else %}No streak yet{% endif %}</h2>
+      <p class="muted small">{% if streak.hit %}You've hit your {{ streak.target }} training day{{ streak.target|pluralize }} this week.{% elif streak.possible %}{{ streak.left }} more training day{{ streak.left|pluralize }} by Sunday to {% if streak.current %}keep it going{% else %}start one{% endif %}.{% else %}Too few days left to reach {{ streak.target }} this week. A new week starts Monday.{% endif %}{% if streak.best > streak.current %} Your best is {{ streak.best }} week{{ streak.best|pluralize }}.{% endif %}</p>
+    </div>
+  </div>
+  <div class="streak-dots" role="img" aria-label="{{ streak.done }} of {{ streak.target }} training days this week">{% for on in streak.dots %}<i{% if on %} class="on"{% endif %}></i>{% endfor %}</div>
+  <details class="more-workouts"><summary>Change weekly target</summary>
+    <form class="split-form" method="post" action="{% url 'set_weekly_target' %}">{% csrf_token %}
+      <div><label for="f_target">Training days a week</label><select id="f_target" name="target">{% for n in target_choices %}<option value="{{ n }}"{% if n == streak.target %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+      <button type="submit" class="lifts-btn">Save</button>
+    </form>
+    <p class="muted small">Rest days never break a streak. Only a full week under your target does. Changing the target recounts earlier weeks too.</p>
+  </details>
+</section>

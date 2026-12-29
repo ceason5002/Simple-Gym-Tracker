@@ -13,7 +13,7 @@ from django.views.decorators.http import require_POST
 
 from .models import SPLITS, Workout, Exercise, LiftEntry
 from .forms import ExerciseNameForm, LiftEntryForm, SetFormSet, SignUpForm, WorkoutForm
-from . import evidence, lift_stats, splits, timezones
+from . import evidence, lift_stats, splits, streaks, timezones
 from .login_limit import is_blocked
 from .workout_library import norm
 from .theme import THEMES, CUSTOM_DEFAULT, CUSTOM_FIELDS, STARTERS, clean_custom
@@ -81,7 +81,8 @@ def _dashboard_page(request, status=200):
                      .select_related("exercise", "workout").order_by("logged_at", "id"))
     return render(request, "dashboard.html", {
         "workouts": workouts[:4], "older_workouts": workouts[4:], "cal": cal, "day_lifts": day_lifts,
-        "weekdays": WEEKDAYS, "last_days": splits.last_days(request.user, today), "has_lifts": lifts.exists()}, status=status)
+        "weekdays": WEEKDAYS, "streak": streaks.for_user(request.user, today), "target_choices": range(streaks.MIN_TARGET, streaks.MAX_TARGET + 1),
+        "day_workouts": {e.workout_id: e.workout for e in day_lifts}.values(), "last_days": splits.last_days(request.user, today), "has_lifts": lifts.exists()}, status=status)
 
 
 @login_required
@@ -206,6 +207,19 @@ def set_timezone(request):
     request.user.profile.save(update_fields=["timezone"])
     messages.success(request, "Time zone saved.")
     return redirect("theme_settings")
+
+
+@login_required
+@require_POST
+def set_weekly_target(request):
+    choice = request.POST.get("target", "")
+    if choice not in [str(n) for n in range(streaks.MIN_TARGET, streaks.MAX_TARGET + 1)]:
+        messages.error(request, "Pick between 1 and 7 training days.")
+        return _dashboard_page(request, status=400)
+    request.user.profile.weekly_target = int(choice)
+    request.user.profile.save(update_fields=["weekly_target"])
+    messages.success(request, "Weekly target saved.")
+    return redirect("dashboard")
 
 
 def _settings_page(request, status=200, **changes):

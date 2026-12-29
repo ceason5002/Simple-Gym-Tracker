@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% load static lifts %}
+{% block head %}<link rel="stylesheet" href="{% static 'lifts.css' %}"><link rel="stylesheet" href="{% static 'muscles.css' %}">{% endblock %}
+{% block content %}
+<header class="reveal" style="margin-top:32px">
+  <span class="eyebrow" style="display:flex"><span class="dot"></span>Muscles worked</span>
+  <h1>{{ workout.name }}</h1>
+  {% if day %}<p class="muted">{{ day|date:"l, F j, Y" }}</p>{% endif %}
+  {% if days|length > 1 %}<nav class="lift-links" aria-label="Other days">{% for d in days %}<a class="pill{% if d == day %} is-active{% endif %}" href="?day={{ d|date:'Y-m-d' }}"{% if d == day %} aria-current="date"{% endif %}>{{ d|date:"M j" }}</a>{% endfor %}</nav>{% endif %}
+</header>
+{% if not day %}
+<div class="card reveal"><div class="empty muted">Log a lift in this workout to see the muscles it works.</div></div>
+{% else %}
+<section class="card reveal" aria-labelledby="map-title">
+  <h2 id="map-title">Where you worked</h2>
+  <div class="muscle-grid">
+    <div>{% include "_body_map.html" %}</div>
+    <div>
+      {% if rows %}
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Muscle</th><th>Sets</th></tr></thead>
+        <tbody>{% for r in rows %}<tr><td class="muscle-cell"><b>{{ r.label }}</b><span class="muted lift-meta">{{ r.exercises|join:", " }}</span></td><td class="num">{{ r.sets|floatformat }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      <p class="muted small">A set counts as 1 for the main muscle and 0.5 for each helping muscle. Warm-ups aren't counted.</p>
+      {% else %}<div class="empty muted">None of these exercises are in the exercise library, so there are no muscles to show.</div>{% endif %}
+      {% if unmatched %}<p class="muted small">Not on the map, because they aren't in the exercise library: {{ unmatched|join:", " }}.</p>{% endif %}
+    </div>
+  </div>
+</section>
+{% if fatigue %}
+<section class="card reveal" aria-labelledby="fatigue-title">
+  <h2 id="fatigue-title">Estimated fatigue</h2>
+  <p class="muted small" style="margin:0">How far your last set fell below your best earlier estimated max for that exercise.</p>
+  <ul class="fatigue-list">
+    {% for f in fatigue %}
+    <li>
+      <div class="fatigue-top"><b>{{ f.name }}</b>{% if f.percent is not None %}<span class="num">{{ f.percent }}%</span>{% else %}<span class="muted">Not enough data</span>{% endif %}</div>
+      {% if f.percent is not None %}<div class="fatigue-bar" aria-hidden="true"><i style="width:{{ f.percent }}%"></i></div>{% endif %}
+      <p class="muted small">{% if f.percent is not None %}Last set {{ f.last.weight|lb }} × {{ f.last.reps }}, RIR {{ f.last.rir }}: about {{ f.post|floatformat:"0g" }} lb. Best before: about {{ f.pre|floatformat:"0g" }} lb.{% else %}{{ f.why|capfirst }}.{% endif %}</p>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="source-note">This is an estimate from the sets you logged, not a measurement of force. A lighter last set also raises it, even if you weren't tired. It uses the Epley one-rep max formula. Source: <a href="{{ study.url }}" target="_blank" rel="noopener">{{ study.cite }}</a>. General guidance, not medical advice.</p>
+</section>
+{% endif %}
+{% endif %}
+<a class="pill back" href="{% url 'workout_detail' workout.id %}">← Back to workout</a>
+{% endblock %}

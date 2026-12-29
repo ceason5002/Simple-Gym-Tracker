@@ -3,6 +3,7 @@
 Each study entry was checked against its abstract or PubMed record. Wording stays close to what the
 study measured (mostly small trials in untrained people), so the app never overstates a finding.
 """
+from . import drafts
 
 STUDIES = {
     "volume": {
@@ -67,6 +68,88 @@ STUDIES = {
         "url": "https://examine.com/research-feed/study/1Y43rd/",
     },
 }
+
+# Checked against their PubMed records on 2026-12-29. Used by education.py; not on the live site until approved (drafts.py).
+DRAFT_STUDIES = {
+    "weight_loss_rate": {
+        "cite": "Garthe et al., 2011 · Int J Sport Nutr Exerc Metab",
+        "kind": "Randomized trial, 24 athletes, 5 to 9 weeks on average",
+        "finding": "Athletes who lifted while aiming to lose 0.7% of body weight a week gained lean mass (+2.1%). Those aiming for "
+                   "1.4% did not (-0.2%).",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/21558571/",
+    },
+    "protein_deficit": {
+        "cite": "Longland et al., 2016 · Am J Clin Nutr",
+        "kind": "4-week randomized trial, 40 young men",
+        "finding": "On about 40% fewer calories than needed, with training 6 days a week, 2.4 g/kg of protein a day led to more lean mass (+1.2 kg vs "
+                   "+0.1 kg) and more fat loss (-4.8 kg vs -3.5 kg) than 1.2 g/kg.",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/26817506/",
+    },
+    "off_season": {
+        "cite": "Iraki et al., 2019 · Sports",
+        "kind": "Narrative review for natural bodybuilders",
+        "finding": "Recommends eating about 10 to 20% above maintenance, gaining about 0.25 to 0.5% of body weight a week (less if "
+                   "advanced), and 1.6 to 2.2 g/kg of protein a day.",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/31247944/",
+    },
+    "surplus_size": {
+        "cite": "Helms et al., 2023 · Sports Medicine - Open",
+        "kind": "8-week randomized trial, 17 trained lifters finished",
+        "finding": "Faster weight gain mainly added fat rather than strength or muscle. The largest surplus did raise bench press "
+                   "more, and the biceps may have benefited slightly.",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/37914977/",
+    },
+    "protein_gain": {
+        "cite": "Morton et al., 2018 · Br J Sports Med",
+        "kind": "Meta-analysis of 49 trials, 1,863 adults",
+        "finding": "Extra protein increased muscle and strength gains from lifting, with no further muscle gain beyond a total of "
+                   "about 1.6 g/kg a day.",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/28698222/",
+    },
+    "load": {
+        "cite": "Schoenfeld et al., 2017 · J Strength Cond Res",
+        "kind": "Meta-analysis of 21 studies, all sets taken to failure",
+        "finding": "Loads above 60% of one-rep max raised one-rep max more than lighter loads. Muscle growth was similar.",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/28834797/",
+    },
+    "rest": {
+        "cite": "Schoenfeld et al., 2016 · J Strength Cond Res",
+        "kind": "8-week trial, 21 trained young men",
+        "finding": "Resting 3 minutes between sets raised squat and bench press one-rep max more than resting 1 minute, and grew the "
+                   "front of the thigh more.",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/26605807/",
+    },
+    "split_vs_full": {
+        "cite": "Ramos-Campo et al., 2024 · J Strength Cond Res",
+        "kind": "Meta-analysis of 14 studies, 392 adults",
+        "finding": "Split and full-body routines gave similar strength and muscle gains when total volume was the same, so the "
+                   "choice can come down to preference.",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/38595233/",
+    },
+    "minimal_dose": {
+        "cite": "Spiering et al., 2021 · J Strength Cond Res",
+        "kind": "Narrative review",
+        "finding": "Younger people kept strength and muscle size for up to 32 weeks on as little as 1 session a week and 1 set per "
+                   "exercise, as long as the weight stayed heavy. Older people may need up to 2 sessions and 2 to 3 sets.",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/33629972/",
+    },
+    "maintenance_dose": {
+        "cite": "Bickel et al., 2011 · Med Sci Sports Exerc",
+        "kind": "Randomized trial, 70 adults, 16 weeks of training then 32 weeks of less or none",
+        "finding": "Cutting training to a third or a ninth kept the muscle growth of adults aged 20 to 35, but not of adults aged "
+                   "60 to 75. Strength was largely kept in both groups.",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/21131862/",
+    },
+    "who_activity": {
+        "cite": "Bull et al., 2020 · Br J Sports Med",
+        "kind": "World Health Organization guidelines",
+        "finding": "Adults should do 150 to 300 minutes of moderate activity a week, or 75 to 150 minutes of vigorous activity, "
+                   "and regular muscle-strengthening activity.",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/33239350/",
+    },
+}
+if drafts.shown("education"):
+    STUDIES.update(DRAFT_STUDIES)
 
 # exercise id -> (study key, how it applies to this exercise)
 EXERCISE_EVIDENCE = {

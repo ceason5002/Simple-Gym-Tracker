@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load static %}
+{% block head %}<link rel="stylesheet" href="{% static 'learn.css' %}">{% endblock %}
+{% block content %}
+<header class="reveal" style="margin-top:32px">
+  <span class="eyebrow" style="display:flex"><span class="dot"></span>Learn</span>
+  <h1>Basics by goal</h1>
+  <p class="muted">Short advice for each goal, with the study behind every point.</p>
+</header>
+{% include "_draft_note.html" %}
+<nav class="learn-nav reveal" aria-label="Goals">{% for g in goals %}<a class="pill" href="#{{ g.id }}">{{ g.name }}</a>{% endfor %}</nav>
+{% for g in goals %}
+<section class="card reveal learn-goal" id="{{ g.id }}" aria-labelledby="{{ g.id }}-title">
+  <h2 id="{{ g.id }}-title">{{ g.name }}</h2>
+  <p class="muted">{{ g.intro }}</p>
+  {% for p in g.points %}
+  <div class="learn-point">
+    <h3>{{ p.title }}</h3>
+    <p>{{ p.text }}</p>
+    <details><summary>The research</summary>
+      <p>{{ p.study.finding }}</p>
+      <p class="muted">{{ p.study.kind }}. <a href="{{ p.study.url }}" target="_blank" rel="noopener">{{ p.study.cite }}</a></p>
+    </details>
+  </div>
+  {% endfor %}
+  <div class="learn-links">
+    {% if g.id == "strength" %}<a class="pill" href="{% url 'suggestions' %}">See programs</a>
+    {% elif show.meal_plans %}<a class="pill" href="{% url 'nutrition_meal_plan' %}?goal={% if g.id == 'bulk' %}gain{% else %}{{ g.id }}{% endif %}">Sample meal plan</a>{% endif %}
+  </div>
+</section>
+{% endfor %}
+<p class="muted learn-foot">General guidance, not medical advice. Many of these studies are small and look at young or trained people, so your results may differ. Talk to a doctor before big changes if you have a health condition, are pregnant, or have had an eating disorder.</p>
+{% endblock %}

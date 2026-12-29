@@ -1,0 +1,43 @@
+{# Front and back body. Expects `level`: {muscle: "primary" or "secondary"}. Each half is drawn once and mirrored. #}
+<div class="body-map" role="img" aria-label="Body map. Muscles worked: {% for r in rows %}{{ r.label }} ({{ r.level }}){% if not forloop.last %}, {% endif %}{% empty %}none{% endfor %}.">
+  <figure>
+    <svg viewBox="0 0 200 420" aria-hidden="true">
+      <defs>
+        <path id="bm-body" d="M100 48 L109 48 C109 64 114 70 124 73 C140 76 152 82 156 98 C160 116 161 130 165 146 C169 164 174 182 177 198 C180 210 180 218 175 226 C171 230 166 226 165 217 C163 202 156 184 152 167 C149 152 146 142 142 130 C141 146 138 158 137 170 C137 184 141 196 143 210 C147 240 143 268 138 288 C141 308 139 334 132 358 C130 374 131 384 136 396 C138 404 122 406 118 399 C116 380 112 352 111 332 C109 314 110 298 108 282 C106 262 103 240 100 224 Z"/>
+        <g id="bm-front">
+          <use href="#bm-body" class="bm-skin"/>
+          <path class="bm {{ level.shoulders }}" d="M127 76 C142 77 152 84 154 100 C148 105 142 101 139 95 C135 88 131 82 127 76Z"/>
+          <path class="bm {{ level.chest }}" d="M102 81 C111 76 121 76 127 80 C134 88 139 97 138 107 C131 119 113 121 102 114Z"/>
+          <path class="bm {{ level.biceps }}" d="M143 107 C148 110 154 108 156 108 C160 122 162 134 162 144 C156 149 151 145 149 137 C146 126 142 116 143 107Z"/>
+          <path class="bm {{ level.core }}" d="M102 119 C112 124 123 122 132 116 C135 132 134 150 132 168 C126 188 113 202 102 208Z"/>
+          <path class="bm-line" d="M102 137 H118 M102 155 H118 M102 173 H117 M119 124 C121 146 120 172 113 194"/>
+          <path class="bm {{ level.quads }}" d="M108 216 C118 206 130 198 139 200 C144 226 142 256 136 280 C129 289 118 287 113 277 C108 256 106 234 108 216Z"/>
+          <path class="bm-line" d="M124 208 C127 234 126 258 122 278"/>
+        </g>
+        <g id="bm-back">
+          <use href="#bm-body" class="bm-skin"/>
+          <path class="bm {{ level.back }}" d="M101 60 L109 60 C111 71 119 75 129 79 C136 90 140 104 141 118 C139 136 131 154 121 166 C113 174 107 178 101 180Z"/>
+          <path class="bm-line" d="M101 100 C110 108 122 112 136 104 M112 172 C111 150 107 128 101 112"/>
+          <path class="bm {{ level.shoulders }}" d="M132 78 C145 79 153 87 155 100 C149 105 143 103 140 97 C137 89 135 84 132 78Z"/>
+          <path class="bm {{ level.triceps }}" d="M143 107 C148 110 154 108 156 108 C160 122 162 134 162 144 C156 149 151 145 149 137 C146 126 142 116 143 107Z"/>
+          <path class="bm {{ level.glutes }}" d="M101 188 C112 181 128 183 139 195 C144 207 143 221 135 229 C123 235 109 233 101 227Z"/>
+          <path class="bm {{ level.hamstrings }}" d="M106 235 C116 239 130 237 142 229 C144 250 141 268 136 284 C129 290 118 288 113 280 C109 265 107 249 106 235Z"/>
+          <path class="bm-line" d="M124 238 C126 254 125 270 123 284"/>
+          <path class="bm {{ level.calves }}" d="M113 299 C120 291 132 292 137 300 C139 318 136 336 130 350 C124 354 118 350 116 342 C113 326 112 312 113 299Z"/>
+          <path class="bm-line" d="M124 296 C126 314 126 332 123 348"/>
+        </g>
+      </defs>
+      <ellipse class="bm-skin" cx="100" cy="33" rx="16" ry="21"/>
+      <use href="#bm-front"/><use href="#bm-front" transform="matrix(-1 0 0 1 200 0)"/>
+    </svg>
+    <figcaption>Front</figcaption>
+  </figure>
+  <figure>
+    <svg viewBox="0 0 200 420" aria-hidden="true">
+      <ellipse class="bm-skin" cx="100" cy="33" rx="16" ry="21"/>
+      <use href="#bm-back"/><use href="#bm-back" transform="matrix(-1 0 0 1 200 0)"/>
+    </svg>
+    <figcaption>Back</figcaption>
+  </figure>
+</div>
+<div class="bm-key"><span><i class="primary"></i>Main muscles</span><span><i class="secondary"></i>Helping muscles</span></div>

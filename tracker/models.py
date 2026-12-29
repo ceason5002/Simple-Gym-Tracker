@@ -126,6 +126,7 @@ class Profile(models.Model):
     custom_theme = models.JSONField(default=dict, blank=True)   # {bg, card, text, accent}, see theme.clean_custom
     timezone = models.CharField(max_length=64, blank=True)   # e.g. "America/New_York"; blank = settings.TIME_ZONE
     active_program = models.CharField(max_length=30, default="ppl")   # key in workout_library.PROGRAMS
+    weekly_target = models.PositiveSmallIntegerField(default=3)       # training days a week for the streak (streaks.py)
 
     def __str__(self):
         return self.user.username

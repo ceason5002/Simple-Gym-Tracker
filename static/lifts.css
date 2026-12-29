@@ -73,3 +73,15 @@ input[type=date]::-webkit-calendar-picker-indicator{      /* the browser's own i
 .trend-dot{fill:color-mix(in srgb, var(--accent) 55%, var(--text)); stroke:var(--card); stroke-width:2}
 .trend-bar{fill:color-mix(in srgb, var(--accent) 55%, var(--text))}
 .trend-hit{fill:transparent; cursor:pointer}
+.lift-links .pill.is-active{background:var(--accent-soft); border-color:color-mix(in srgb, var(--accent) 60%, var(--text))}
+
+/* weekly streak */
+.streak-main{display:flex; align-items:center; gap:16px}
+.streak-main h2{margin:0 0 4px}
+.streak-main p{margin:0}
+.streak-num{flex:none; display:grid; place-items:center; min-width:60px; height:60px; padding:0 8px; border-radius:18px; font-size:28px; font-weight:800;
+  font-variant-numeric:tabular-nums; background:var(--accent-soft); border:1px solid color-mix(in srgb, var(--accent) 60%, var(--border))}
+.streak-dots{display:flex; gap:6px; margin-top:16px}
+.streak-dots i{flex:1; max-width:60px; height:8px; border-radius:8px; background:color-mix(in srgb, var(--text) 12%, transparent)}
+.streak-dots i.on{background:color-mix(in srgb, var(--accent) 45%, var(--text))}
+.streak .split-form{margin:4px 0 12px}
