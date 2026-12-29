@@ -1842,17 +1842,17 @@ class ReviewedContentTests(TestCase):
         self.assertEqual(self.client.get(reverse("nutrition_meal_plan"), {"goal": "gain", "style": "vegetarian"}).status_code, 200)
 
 
-class DraftProgramTests(TestCase):
+class ProgramTests(TestCase):
     def test_programs_are_complete(self):
         lib = workout_library
-        for pid, p in lib.DRAFT_PROGRAMS.items():
+        for pid, p in {**lib.PROGRAMS, **lib.DRAFT_PROGRAMS}.items():
             self.assertLessEqual({"name", "blurb", "level", "days_per_week", "days"}, set(p))
             self.assertLessEqual(len(pid), 30)
             for d in p["days"]:
                 self.assertLessEqual(set(d["focus"]), set(lib.GROUPS))
                 for ex, sets, reps in d["exercises"]:
                     self.assertIn(ex, lib.EXERCISES)
-        for d in lib.DRAFT_PROGRAMS["dumbbell"]["days"]:
+        for d in lib.PROGRAMS["dumbbell"]["days"]:
             self.assertLessEqual({lib.EXERCISES[x]["equipment"] for x, _, _ in d["exercises"]}, {"dumbbell", "bodyweight"})
 
     def test_new_dumbbell_lifts_are_not_mixed_with_barbell_lifts(self):

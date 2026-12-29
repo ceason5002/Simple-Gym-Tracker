@@ -180,9 +180,6 @@ PROGRAMS.update({          # approved by Chris on 2026-12-29
                 ("rdl", 4, "6-10"), ("ohp", 4, "6-8"), ("lat_pulldown", 4, "8-12"), ("leg_press", 3, "10-12"), ("pushup", 2, "8-15")]},
         ],
     },
-})
-
-DRAFT_PROGRAMS = {          # not on the live site until approved (drafts.py)
     "dumbbell": {
         "name": "Dumbbells only",
         "blurb": "Three whole-body sessions you can do at home with dumbbells and a bench.",
@@ -199,7 +196,9 @@ DRAFT_PROGRAMS = {          # not on the live site until approved (drafts.py)
                 ("db_row", 3, "8-12"), ("hammer_curl", 2, "10-12"), ("db_calf_raise", 3, "12-20")]},
         ],
     },
-}
+})
+
+DRAFT_PROGRAMS = {}         # new programs start here: not on the live site until approved (drafts.py)
 if drafts.shown("programs"):
     PROGRAMS.update(DRAFT_PROGRAMS)
 

@@ -5,9 +5,9 @@ To approve a section, change its value to True. Nothing else needs to change.
 from django.conf import settings
 
 REVIEWED = {
-    "programs": False,       # workout_library.DRAFT_PROGRAMS
+    "programs": False,       # workout_library.DRAFT_PROGRAMS (empty now; approved ones move to PROGRAMS)
     "education": True,      # education.GOALS: approved 2026-12-29
-    "meal_plans": False,     # meal_plans.MENUS
+    "meal_plans": True,      # meal_plans.MENUS: approved 2026-12-29
 }
 
 
