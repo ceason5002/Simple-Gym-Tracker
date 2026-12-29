@@ -205,5 +205,5 @@ Keep this list current. Remove items when resolved.
 - Waiting for Chris's review in `drafts.py`: four programs, the basics-by-goal page and the sample meal plans.
 - `STUDIES["frequency"]` (2016) says training a muscle twice a week beats once. The same authors' 2019 update
   (PubMed 30558493, 25 studies) found no meaningful difference when total sets are equal. Chris to decide on the wording.
-- The 3D muscle map is not built. It needs a model download Chris has to approve (Z-Anatomy, CC BY-SA 4.0). The front and back drawing works without it.
+- The 3D muscle map is skipped for now (Chris, 2026-12-29). The drawn front and back map stays. Z-Anatomy (CC BY-SA 4.0) was the candidate model.
 - There is no password reset yet. It waits for the V2 Phase 7 sign-in decision.
