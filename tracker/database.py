@@ -2,18 +2,28 @@
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 
+# Never repeats the address: this ends up in build logs
+BAD_URL = ("DATABASE_URL must look like postgresql://user:password@host:port/name, with no quotes or [ ] brackets around "
+           "the password. Symbols in the password must be percent-encoded.")
+
+
 def from_url(url):
     """Turn postgresql://user:password@host:port/name into a Django DATABASES entry."""
-    u = urlsplit(url.strip())
-    if u.scheme not in ("postgres", "postgresql") or not u.hostname or not u.path.strip("/"):
-        raise ValueError("DATABASE_URL must look like postgresql://user:password@host:port/name")   # never echo it
+    try:
+        u = urlsplit(url.strip())
+        port = u.port or 5432
+        usable = u.scheme in ("postgres", "postgresql") and u.hostname and u.path.strip("/")
+    except ValueError:           # Python's own message can repeat part of the password, so it is dropped
+        usable = False
+    if not usable:
+        raise ValueError(BAD_URL)
     options = {k: v for k, v in parse_qsl(u.query) if k == "sslmode"}
     if u.hostname not in ("localhost", "127.0.0.1"):
         options.setdefault("sslmode", "require")
     return {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": unquote(u.path.strip("/")), "USER": unquote(u.username or ""), "PASSWORD": unquote(u.password or ""),
-        "HOST": u.hostname, "PORT": str(u.port or 5432), "OPTIONS": options,
+        "HOST": u.hostname, "PORT": str(port), "OPTIONS": options,
         # Supabase's transaction pooler gives each transaction a different connection, so nothing may outlive one
         "CONN_MAX_AGE": 0, "DISABLE_SERVER_SIDE_CURSORS": True,
     }

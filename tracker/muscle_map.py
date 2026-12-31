@@ -3,9 +3,7 @@
 Works on plain data so it can be tested without the web layer. Nothing is stored.
 """
 from . import lift_stats
-from .workout_library import EXERCISES, GROUPS, exact_key, match_exercise
-
-SECONDARY_SHARE = 0.5        # the same convention as coach.weekly_volume
+from .workout_library import EXERCISES, GROUPS, exact_key, match_exercise, muscle_shares
 
 
 def muscles(entries):
@@ -20,9 +18,8 @@ def muscles(entries):
             if name not in unmatched:
                 unmatched.append(name)
             continue
-        ex = EXERCISES[ex_id]
-        primary.add(ex["primary"])
-        for g, share in [(ex["primary"], 1), *((g, SECONDARY_SHARE) for g in ex["secondary"])]:
+        primary.add(EXERCISES[ex_id]["primary"])
+        for g, share in muscle_shares(ex_id):
             sets[g] += n * share
             if name not in names[g]:
                 names[g].append(name)

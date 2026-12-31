@@ -6,9 +6,9 @@ import datetime as dt
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from django.utils import timezone
-
+from .formatting import short_date
 from .splits import day_start
+from .timezones import local_day
 from .workout_library import exact_key
 
 E1RM_MAX_REPS = 10      # evidence.STUDIES["one_rep_max"]: don't estimate from longer sets
@@ -92,7 +92,7 @@ def build(entries, manual=()):
         work = e.working_sets()
         if not work:
             continue
-        day, st = timezone.localtime(e.logged_at).date(), stats(e.exercise)
+        day, st = local_day(e.logged_at), stats(e.exercise)
         if not st.sessions or st.sessions[-1].date != day:
             st.sessions.append(Session(day))
         st.sessions[-1].sets.extend(work)
@@ -128,8 +128,8 @@ def chart(title, points, unit, bars=False):
     return {"title": title, "marks": marks, "bars": bars, "w": W, "h": H, "base": H - BOTTOM, "last": marks[-1],
             "bar_w": round(max(1, min(slot - 2, 24)), 1), "line": " ".join(f"{m['x']},{m['y']}" for m in marks),
             "first_date": first, "last_date": points[-1][0], "many": n > 1,
-            "summary": f"{title}: {marks[0]['text']} on {first:%b %-d, %Y}"
-                       + (f", {marks[-1]['text']} on {points[-1][0]:%b %-d, %Y}" if n > 1 else "")}
+            "summary": f"{title}: {marks[0]['text']} on {short_date(first, year=True)}"
+                       + (f", {marks[-1]['text']} on {short_date(points[-1][0], year=True)}" if n > 1 else "")}
 
 
 # ---------------------------------------------------------------------------
@@ -147,7 +147,7 @@ def month_grid(entries_qs, today, month=None, day=None):
     weeks = calendar.Calendar(firstweekday=0).monthdatescalendar(first.year, first.month)     # Monday first
     start, end = weeks[0][0], weeks[-1][-1] + dt.timedelta(days=1)
     stamps = entries_qs.filter(logged_at__gte=day_start(start), logged_at__lt=day_start(end)).order_by().values_list("logged_at", flat=True)
-    trained = {timezone.localtime(t).date() for t in stamps}
+    trained = {local_day(t) for t in stamps}
     in_month = [d for d in trained if d.replace(day=1) == first]
     chosen = chosen or max(in_month, default=None)
     following = (first + dt.timedelta(days=31)).replace(day=1)

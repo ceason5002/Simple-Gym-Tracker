@@ -3,7 +3,6 @@
 Which tools a guest may use is decided in coach_tools.allowed_tools() from request.user, so a crafted request
 can't reach the user tools. Rate limits live in the cache (the database cache in settings), counted per hour.
 """
-import json
 import logging
 import time
 
@@ -13,6 +12,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from . import assistant
+from .json_api import error, read_body
 
 log = logging.getLogger(__name__)
 
@@ -60,15 +60,13 @@ def _limited(message, signup=False):
 @require_POST
 def api_ask(request):
     try:
-        body = json.loads(request.body or b"{}")
-    except ValueError:
-        return JsonResponse({"error": "Bad request."}, status=400)
-    if not isinstance(body, dict):
-        return JsonResponse({"error": "Bad request."}, status=400)
+        body = read_body(request)
+    except ValueError as e:
+        return error(str(e))
     question = body.get("question")
     question = question.strip() if isinstance(question, str) else ""
     if not question:
-        return JsonResponse({"error": "Ask a question first."}, status=400)
+        return error("Ask a question first.")
 
     user = request.user
     if user.is_authenticated:
@@ -78,7 +76,7 @@ def api_ask(request):
         _bump(key)
     else:
         if len(question) > GUEST_MAX_QUESTION:
-            return JsonResponse({"error": f"Keep it under {GUEST_MAX_QUESTION} characters."}, status=400)
+            return error(f"Keep it under {GUEST_MAX_QUESTION} characters.")
         ip_key, site_key = f"coach-rate:ip:{client_ip(request)}", "coach-rate:guests"
         if _count(ip_key) >= GUEST_PER_HOUR_IP or _session_count(request) >= GUEST_PER_HOUR_SESSION:
             return _limited("You've used your free questions for this hour. Sign up to keep chatting.", signup=True)
@@ -92,4 +90,4 @@ def api_ask(request):
         return JsonResponse(assistant.ask(user, question, body.get("history")))
     except Exception:
         log.exception("coach chat failed")
-        return JsonResponse({"error": "The coach couldn't answer right now. Try again in a moment."}, status=502)
+        return error("The coach couldn't answer right now. Try again in a moment.", 502)

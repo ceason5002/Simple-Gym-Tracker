@@ -16,6 +16,11 @@ def clean(name):
     return name if isinstance(name, str) and name in NAMES else ""
 
 
+def local_day(moment):
+    """The date of a moment in the current user's time zone. A moment with no time zone is already local."""
+    return timezone.localtime(moment).date() if timezone.is_aware(moment) else moment.date()
+
+
 class TimezoneMiddleware:
     """Must come after AuthenticationMiddleware. No zone saved: settings.TIME_ZONE is used."""
 

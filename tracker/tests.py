@@ -9,7 +9,10 @@ import tempfile
 import time as _time
 from decimal import Decimal
 from unittest import mock
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
+
+import httpx
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
@@ -2001,3 +2004,125 @@ class MuscleMapTests(Phase2Case):
         self.assertIsNone(self.fatigue(mine)["Bench press"]["percent"])      # their max must not leak in
         self.client.logout()
         self.assertIn(reverse("login"), self.page(mine).url)
+
+
+# ---------------------------------------------------------------------------
+# Backend review, 2026-12-31: one test per bug found
+# ---------------------------------------------------------------------------
+
+class LighterWeekTests(TestCase):
+    """The advice after a stall used to get lighter every session: 100, then 90, then 80."""
+
+    def tip(self, *sessions, name="Bench"):
+        """sessions: (weight, reps), oldest first."""
+        entries = [_entry(name, w, r, 3, days_ago=2 * i) for i, (w, r) in enumerate(reversed(sessions))]
+        return coach.tip_for(next(iter(coach.build_history(entries).values())))
+
+    def test_goes_back_up_after_the_lighter_week(self):
+        stalled = [(100, 5)] * 3
+        self.assertEqual(self.tip(*stalled)["next_weight"], 90)
+        for lighter in ([(90, 5)], [(90, 5), (90, 6)]):            # one or two sessions in the lighter week
+            t = self.tip(*stalled, *lighter)
+            self.assertEqual((t["kind"], t["next_weight"]), ("keep", 100))
+            self.assertIn("Return to 100 lb", t["detail"])
+
+    def test_returning_to_the_old_weight_is_not_a_stall(self):
+        self.assertEqual(self.tip((100, 5), (100, 5), (100, 5), (90, 5), (100, 5))["kind"], "up")
+
+    def test_a_plain_decline_is_still_a_stall(self):
+        self.assertEqual(self.tip((100, 5), (95, 5), (90, 5))["kind"], "stalled")
+
+    def test_bodyweight_and_very_light_lifts(self):
+        t = self.tip((0, 8), (0, 8), (0, 8), name="Pull-up")
+        self.assertIn("fewer reps", t["detail"])
+        self.assertNotIn("0 lb", t["detail"])
+        self.assertLess(self.tip((5, 5), (5, 5), (5, 5))["next_weight"], 5)
+
+    def test_weights_have_no_padding_zeros(self):
+        self.assertIn("at 135 lb twice in a row. Go for 140 lb", self.tip(("135.00", 8), ("135.00", 8))["detail"])
+
+
+class SecretsStayOutOfErrorsTests(TestCase):
+    def test_a_password_with_symbols_is_never_repeated(self):
+        for bad in ("postgresql://u:hun/ter2@h.com:6543/db", "postgresql://u:[hunter2]@h.com:6543/db", "postgresql://u:hun:ter2/x@h/db"):
+            with self.subTest(bad), self.assertRaises(ValueError) as e:
+                database.from_url(bad)
+            self.assertEqual(str(e.exception), database.BAD_URL)
+
+    @override_settings(YOUTUBE_API_KEY="SECRET-KEY")
+    def test_youtube_key_is_not_logged(self):
+        with fake_replies(httpx.Response(403)), self.assertLogs("tracker.coach") as logs:
+            videos, link = coach.fetch_videos("squat", VideoCache)
+        self.assertEqual(videos, [])
+        self.assertIn("youtube.com", link)
+        self.assertIn("403", str(logs.output))
+        self.assertNotIn("SECRET-KEY", str(logs.output))
+
+
+def fake_replies(response):
+    """Every outside request gets this reply. Nothing reaches the network."""
+    client = httpx.Client
+    return mock.patch("httpx.Client", lambda **kw: client(transport=httpx.MockTransport(lambda request: response)))
+
+
+@override_settings(STORAGES=PLAIN_STATIC, GROQ_API_KEY="", YOUTUBE_API_KEY="")
+class BadInputTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("careful", password="x")
+        self.client.force_login(self.user)
+
+    def test_a_food_service_outage_page_is_a_502(self):
+        for text in ("<html>Down for maintenance</html>", "[]"):
+            with self.subTest(text), fake_replies(httpx.Response(200, text=text)):
+                self.assertEqual(self.client.get(reverse("nutrition_api_search"), {"q": "egg"}).status_code, 502)
+                self.assertEqual(self.client.get(reverse("nutrition_api_barcode", args=["12345678"])).status_code, 502)
+
+    def test_null_characters_in_addresses(self):
+        with mock.patch.object(nutrition, "search_usda", return_value=[]) as search:
+            self.assertEqual(self.client.get(reverse("nutrition_api_search"), {"q": "eg\0g"}).status_code, 200)
+        search.assert_called_once_with("egg")
+        self.assertEqual(self.client.get(reverse("suggestions_api_videos"), {"name": "sq\0uat"}).json()["exercise"], "squat")
+
+    def test_coach_rejects_deeply_nested_json(self):
+        r = self.client.post(reverse("coach_api_ask"), "[" * 200_000, content_type="application/json")
+        self.assertEqual(r.status_code, 400)
+
+    def test_impossible_body_numbers_are_rejected(self):
+        good = {"goal": "lose", "sex": "male", "age": 30, "height_in": 70, "weight_lb": 180, "activity": "light"}
+        for change in ({"age": 0}, {"age": 12}, {"height_in": 178}, {"weight_lb": 9999}, {"calorie_override": 0},
+                       {"calorie_override": 999999999}, {"water_override_oz": 5000}):
+            with self.subTest(change):
+                self.assertTrue(self.client.post(reverse("nutrition_settings"), {**good, **change}).context["form"].errors)
+        self.assertIsNone(NutritionProfile.objects.get(user=self.user).age)
+        self.assertRedirects(self.client.post(reverse("nutrition_settings"), good), reverse("nutrition"))
+
+    def test_only_a_repeated_name_says_already_exists(self):
+        body = {"name": "Push"}
+        self.assertRedirects(self.client.post(reverse("create_workout"), body), reverse("dashboard"))
+        self.assertContains(self.client.post(reverse("create_workout"), body), "already exists")
+        with mock.patch.object(Workout, "save", side_effect=RuntimeError("something else")), self.assertRaises(RuntimeError):
+            self.client.post(reverse("create_workout"), body)
+
+    def test_new_workout_survives_a_double_tap(self):
+        names = [splits.new_workout(self.user, "Push", "push").name for _ in range(3)]
+        self.assertEqual(names, ["Push", "Push (2)", "Push (3)"])
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class AccountTests(TestCase):
+    def test_password_close_to_the_username_or_email_is_refused(self):
+        form = {"username": "christophere", "email": "gymfan99@example.com"}
+        for password in ("christophere1", "gymfan99"):
+            r = self.client.post(reverse("signup"), {**form, "password1": password, "password2": password})
+            self.assertContains(r, "too similar")
+        self.assertFalse(User.objects.exists())
+
+    def test_login_returns_to_the_page_asked_for_but_never_another_site(self):
+        User.objects.create_user("back", password="right-pass-1")
+        login = {"username": "back", "password": "right-pass-1"}
+        wanted = self.client.get(reverse("maxes")).url               # /login/?next=/lifts/maxes/
+        self.assertRedirects(self.client.post(wanted, login), reverse("maxes"))
+        for bad in ("https://evil.example/", "//evil.example/", "javascript:alert(1)"):
+            self.client.logout()
+            r = self.client.post(f"{reverse('login')}?{urlencode({'next': bad})}", login)
+            self.assertRedirects(r, reverse("dashboard"))

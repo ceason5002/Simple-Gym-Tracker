@@ -12,6 +12,7 @@ import logging
 from django.utils import timezone
 
 from . import coach, evidence, nutrition
+from .timezones import local_day
 from .workout_library import EXERCISES, GROUPS, PROGRAMS, alternatives, match_exercise
 
 log = logging.getLogger(__name__)
@@ -153,7 +154,7 @@ def my_recent_lifts(args, user):
             qs = qs.filter(exercise__name__icontains=exercise)
     rows = list(qs.order_by("-logged_at")[:limit])
     out = {
-        "lifts": [{"date": timezone.localtime(e.logged_at).date().isoformat(), "exercise": e.exercise.name,
+        "lifts": [{"date": local_day(e.logged_at).isoformat(), "exercise": e.exercise.name,
                    "sets": [_set_dict(s) for s in e.sets.all()]} for e in rows],
     }
     if target and rows:

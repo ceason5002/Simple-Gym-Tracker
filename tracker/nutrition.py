@@ -4,6 +4,7 @@ Every lookup returns foods in one normalized shape (macros are per serving):
     {"name", "brand", "barcode", "serving_desc", "calories", "protein", "carbs", "fat", "source", "source_id"}
 """
 import logging
+import math
 from dataclasses import dataclass
 
 import httpx
@@ -96,12 +97,23 @@ def _client():
     return httpx.Client(timeout=TIMEOUT, headers={"User-Agent": USER_AGENT})
 
 
+def _json(response, service):
+    """The reply as a dict. An outage page can arrive as a "200 OK" that isn't JSON."""
+    try:
+        data = response.json()
+    except ValueError as e:
+        raise FoodLookupError(f"{service} sent something unreadable") from e
+    if not isinstance(data, dict):
+        raise FoodLookupError(f"{service} sent something unreadable")
+    return data
+
+
 def _num(v):
     try:
         f = float(v)
     except (TypeError, ValueError):
         return None
-    return f if f >= 0 else None
+    return f if f >= 0 and math.isfinite(f) else None
 
 
 def _food(name, brand, barcode, serving_desc, kcal, protein, carbs, fat, source, source_id):
@@ -156,7 +168,7 @@ def lookup_off(code: str) -> dict | None:
         return None
     if r.status_code != 200:
         raise FoodLookupError(f"Open Food Facts returned {r.status_code}")
-    data = r.json()
+    data = _json(r, "Open Food Facts")
     if data.get("status") != 1 or not data.get("product"):
         return None
     return normalize_off(data["product"])
@@ -218,7 +230,7 @@ def _usda_search(query: str, data_types, page_size: int) -> list[dict]:
         raise FoodLookupError("USDA rate limit reached; add a USDA_API_KEY or try again later")
     if r.status_code != 200:
         raise FoodLookupError(f"USDA returned {r.status_code}")
-    return r.json().get("foods") or []
+    return _json(r, "USDA").get("foods") or []
 
 
 def _rank(item: dict, query: str) -> tuple:

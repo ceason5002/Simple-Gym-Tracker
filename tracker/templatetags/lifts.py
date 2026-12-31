@@ -1,9 +1,8 @@
 from django import template
 
+from tracker.formatting import plain_weight
+
 register = template.Library()
 
 
-@register.filter
-def lb(weight):
-    """Weight without padding zeros: 450.00 -> "450", 132.50 -> "132.5"."""
-    return f"{weight.normalize():f}"
+register.filter("lb", plain_weight)

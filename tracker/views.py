@@ -1,13 +1,12 @@
-from datetime import timedelta
-
 from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Max
 from django.db.models.functions import Coalesce
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.contrib.auth import authenticate, login, logout
 from django.views.decorators.http import require_POST
 
@@ -42,6 +41,12 @@ def _save_detected_timezone(user, name):
         user.profile.save(update_fields=["timezone"])
 
 
+def _page_wanted(request):
+    """The page that sent someone here to log in (?next=), only if it is on this site."""
+    url = request.GET.get("next", "")
+    return url if url_has_allowed_host_and_scheme(url, {request.get_host()}, require_https=request.is_secure()) else ""
+
+
 def login_view(request):
     if request.method == "POST":
         username = request.POST.get("username", "").replace("\0", "")      # Postgres refuses null characters
@@ -53,7 +58,7 @@ def login_view(request):
         if user is not None:
             login(request, user)
             _save_detected_timezone(user, request.POST.get("timezone"))
-            return redirect("dashboard")
+            return redirect(_page_wanted(request) or "dashboard")
         messages.error(request, "Invalid username or password.")
     return render(request, "login.html")
 
@@ -76,9 +81,7 @@ def _dashboard_page(request, status=200):
     cal = lift_stats.month_grid(lifts, today, request.GET.get("month"), request.GET.get("day"))
     day_lifts = []
     if cal["chosen"]:
-        start, end = splits.day_start(cal["chosen"]), splits.day_start(cal["chosen"] + timedelta(days=1))
-        day_lifts = (LiftEntry.objects.with_sets(user=request.user, logged_at__gte=start, logged_at__lt=end)
-                     .select_related("exercise", "workout").order_by("logged_at", "id"))
+        day_lifts = splits.on_day(LiftEntry.objects.with_sets(user=request.user), cal["chosen"]).select_related("exercise", "workout")
     return render(request, "dashboard.html", {
         "workouts": workouts[:4], "older_workouts": workouts[4:], "cal": cal, "day_lifts": day_lifts,
         "weekdays": WEEKDAYS, "streak": streaks.for_user(request.user, today), "target_choices": range(streaks.MIN_TARGET, streaks.MAX_TARGET + 1),
@@ -99,9 +102,10 @@ def create_workout(request):
             w.user = request.user
             w.split = w.split or splits.guess(w.name)
             try:
-                w.save()
+                with transaction.atomic():
+                    w.save()
                 return redirect("dashboard")
-            except:
+            except IntegrityError:           # only the "one name per user" rule; anything else is a real error
                 messages.error(request, "Workout name already exists.")
     else:
         form = WorkoutForm()

@@ -1,12 +1,13 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from . import coach, drafts, evidence, splits
+from .formatting import short_date
 from .models import LiftEntry, PlannedExercise, VideoCache
 from .workout_library import DRAFT_PROGRAMS, EXERCISES, GROUPS, PROGRAMS, get_day
 
@@ -85,14 +86,10 @@ def start_workout(request):
     _, histories = _histories(request.user)
     rows = coach.plan_for_day(day, histories)
 
-    base = f"{day['name']} · {timezone.localdate():%b %-d}"
+    base = f"{day['name']} · {short_date(timezone.localdate())}"
     with transaction.atomic():
-        try:
-            # Every built-in program day without a split in its name (5x5, dumbbell days) trains the whole body
-            workout = splits.new_workout(request.user, base, splits.guess(day["name"]) or "full_body")
-        except IntegrityError:
-            messages.error(request, "Couldn't create that workout. Try again.")
-            return redirect("suggestions")
+        # Every built-in program day without a split in its name (5x5, dumbbell days) trains the whole body
+        workout = splits.new_workout(request.user, base, splits.guess(day["name"]) or "full_body")
         PlannedExercise.objects.bulk_create([PlannedExercise(
             workout=workout, library_id=r["library_id"], name=r["name"], sets=r["sets"], reps=r["reps"],
             suggested_weight=r["suggested_weight"], note=r["note"][:140], order=r["order"],
@@ -105,7 +102,7 @@ def start_workout(request):
 @require_GET
 def api_videos(request):
     ex_id = request.GET.get("ex", "")
-    name = EXERCISES[ex_id]["name"] if ex_id in EXERCISES else (request.GET.get("name") or "").strip()[:80]
+    name = EXERCISES[ex_id]["name"] if ex_id in EXERCISES else (request.GET.get("name") or "").replace("\0", "").strip()[:80]
     if not name:
         return JsonResponse({"error": "Which exercise?"}, status=400)
     videos, fallback = coach.fetch_videos(coach.video_query(name), VideoCache)

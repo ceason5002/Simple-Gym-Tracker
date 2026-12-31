@@ -2,9 +2,8 @@
 import datetime as dt
 from collections import Counter
 
-from django.utils import timezone
-
 from .models import LiftEntry
+from .timezones import local_day
 
 MIN_TARGET, MAX_TARGET = 1, 7
 
@@ -16,7 +15,7 @@ def week_start(day):
 def training_days(user):
     """The dates with a logged lift, in the current time zone."""
     stamps = LiftEntry.objects.filter(user=user).order_by().values_list("logged_at", flat=True)
-    return {timezone.localtime(t).date() for t in stamps}
+    return {local_day(t) for t in stamps}
 
 
 def summary(days, target, today):

@@ -241,6 +241,15 @@ def exact_key(name: str) -> str:
     return library_id_for(name) or "custom:" + (norm(name) or name.strip().lower())
 
 
+SECONDARY_SHARE = 0.5        # a set counts half for a secondary muscle, a common convention in the volume research
+
+
+def muscle_shares(ex_id: str):
+    """[(muscle, how much of a set counts for it)], the primary muscle first."""
+    ex = EXERCISES[ex_id]
+    return [(ex["primary"], 1), *((g, SECONDARY_SHARE) for g in ex["secondary"])]
+
+
 def alternatives(ex_id: str, limit: int = 2):
     """Other exercises with the same primary muscle, for swapping out a stalled lift."""
     primary = EXERCISES[ex_id]["primary"]

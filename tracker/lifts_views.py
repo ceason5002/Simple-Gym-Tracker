@@ -10,7 +10,9 @@ from django.views.decorators.http import require_POST
 
 from . import coach, evidence, lift_stats, muscle_map, splits
 from .forms import MAX_SETS, MaxDateForm, MaxFormSet
+from .formatting import short_date
 from .models import Exercise, LiftEntry, ManualMax, Workout
+from .timezones import local_day
 
 RECENT_DAYS = 60        # how far back "exercises from my recent splits" looks
 
@@ -27,9 +29,9 @@ def _copy(request, split, workout=None):
     histories = coach.build_history(LiftEntry.objects.with_sets(user=request.user))
     with transaction.atomic():
         workout = workout or splits.new_workout(
-            request.user, f"{splits.SPLIT_NAMES[split]} · {timezone.localdate():%b %-d}", split)
+            request.user, f"{splits.SPLIT_NAMES[split]} · {short_date(timezone.localdate())}", split)
         splits.copy_plan(workout, lifts, histories)
-    messages.success(request, f"Copied from {day:%b %-d}. Tap an exercise to log it.")
+    messages.success(request, f"Copied from {short_date(day)}. Tap an exercise to log it.")
     return redirect("workout_detail", workout_id=workout.id)
 
 
@@ -140,13 +142,13 @@ def muscles(request, workout_id):
     """One day of a workout, because the same workout can be logged on several days. ?day=2026-12-18, else the latest."""
     workout = get_object_or_404(Workout, id=workout_id, user=request.user)
     lifts = LiftEntry.objects.with_sets(user=request.user, workout=workout).order_by("logged_at", "id")
-    days = sorted({timezone.localtime(e.logged_at).date() for e in lifts}, reverse=True)
+    days = sorted({local_day(e.logged_at) for e in lifts}, reverse=True)
     try:
         day = dt.date.fromisoformat(request.GET.get("day", ""))
     except ValueError:
         day = None
     day = day if day in days else (days[0] if days else None)
-    shown = [e for e in lifts if timezone.localtime(e.logged_at).date() == day]
+    shown = [e for e in lifts if local_day(e.logged_at) == day]
     rows, unmatched = muscle_map.muscles(shown)
     fatigue = []
     if shown:

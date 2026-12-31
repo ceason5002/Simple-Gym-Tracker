@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from . import coach
 from .models import SPLITS, LiftEntry, PlannedExercise, Workout
+from .timezones import local_day
 from .workout_library import exact_key, library_id_for
 
 SPLIT_NAMES = dict(SPLITS)
@@ -29,15 +30,20 @@ def day_start(day):
     return timezone.make_aware(dt.datetime.combine(day, dt.time.min))
 
 
+def on_day(lifts, day):
+    """Only the lifts logged on this date, in the order done."""
+    return (lifts.filter(logged_at__gte=day_start(day), logged_at__lt=day_start(day + dt.timedelta(days=1)))
+            .order_by("logged_at", "id"))
+
+
 def last_day(user, split, before):
     """(date, lifts in the order done) of the latest day before `before` with lifts in this split, or None."""
     lifts = LiftEntry.objects.with_sets(user=user, workout__split=split)
     newest = lifts.filter(logged_at__lt=day_start(before)).order_by("-logged_at").first()
     if not newest:
         return None
-    day = timezone.localtime(newest.logged_at).date()
-    return day, list(lifts.filter(logged_at__gte=day_start(day), logged_at__lt=day_start(day + dt.timedelta(days=1)))
-                     .order_by("logged_at", "id"))
+    day = local_day(newest.logged_at)
+    return day, list(on_day(lifts, day))
 
 
 def last_days(user, today):
@@ -84,6 +90,9 @@ def copy_plan(workout, lifts, histories):
 def new_workout(user, base, split):
     """Create a workout called `base`, or "base (2)" and so on when that name is taken."""
     name, n = base[:80], 2
-    while Workout.objects.filter(user=user, name=name).exists():
+    while True:
+        # get_or_create, not "check then create": a double tap can take the name in between
+        workout, created = Workout.objects.get_or_create(user=user, name=name, defaults={"split": split})
+        if created:
+            return workout
         name, n = f"{base[:74]} ({n})", n + 1
-    return Workout.objects.create(user=user, name=name, split=split)

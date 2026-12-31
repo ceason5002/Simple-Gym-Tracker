@@ -13,7 +13,9 @@ import httpx
 from django.conf import settings
 from django.utils import timezone
 
-from .workout_library import EXERCISES, GROUPS, PROGRAMS, alternatives, match_exercise
+from .formatting import plain_weight
+from .timezones import local_day
+from .workout_library import EXERCISES, GROUPS, PROGRAMS, alternatives, match_exercise, muscle_shares
 
 log = logging.getLogger(__name__)
 
@@ -62,7 +64,7 @@ def build_history(entries):
         name = e.exercise.name.strip()
         key = history_key(name)
         by_ex.setdefault(key, ExerciseHistory(name=name, library_id=None if key.startswith("custom:") else key))
-        day = timezone.localtime(e.logged_at).date() if timezone.is_aware(e.logged_at) else e.logged_at.date()
+        day = local_day(e.logged_at)
         cur = tops[key].get(day)
         top = max(work, key=lambda s: (s.weight, s.reps))
         cand = Session(day, Decimal(top.weight), int(top.reps), len(work))
@@ -87,6 +89,16 @@ def _round_plate(w: Decimal) -> Decimal:
     return (w / Decimal("2.5")).quantize(Decimal("1"), rounding=ROUND_HALF_UP) * Decimal("2.5")
 
 
+def _before_lighter_week(hist):
+    """The session to go back to when the newest one is the lighter week a stall called for, else None."""
+    last = hist.sessions[0]
+    i = next((i for i, s in enumerate(hist.sessions[:STALL_SESSIONS]) if s.weight > last.weight), None)
+    if i is None:
+        return None
+    then = tip_for(ExerciseHistory(hist.name, hist.library_id, hist.sessions[i:]))
+    return hist.sessions[i] if then["kind"] == "stalled" and last.weight <= then["next_weight"] else None
+
+
 def tip_for(hist: ExerciseHistory):
     """Return {kind, title, detail, next_weight} or None. kinds: add, stalled, up, keep."""
     s = hist.sessions
@@ -95,16 +107,25 @@ def tip_for(hist: ExerciseHistory):
     last = s[0]
     inc = increment_for(hist.library_id)
 
-    # Stalled: the newest session is no better than the oldest of the last few (same weight, no extra reps)
+    # Without this, a lighter week looks like another stall and the advice gets lighter every time
+    back_to = _before_lighter_week(hist)
+    if back_to:
+        return {"kind": "keep", "title": f"Back to {plain_weight(back_to.weight)} lb on {hist.name}",
+                "detail": f"You've done a lighter week. Return to {plain_weight(back_to.weight)} lb and try to beat "
+                          f"{back_to.reps} reps.",
+                "next_weight": back_to.weight}
+
+    # Stalled: the newest session is no better than the oldest of the last few (same weight, no extra reps), and the
+    # weight isn't on its way back up from a lighter week
     if len(s) >= STALL_SESSIONS:
         oldest = s[STALL_SESSIONS - 1]
-        if (last.weight, last.reps) <= (oldest.weight, oldest.reps):
-            deload = _round_plate(last.weight * DELOAD)
+        if (last.weight, last.reps) <= (oldest.weight, oldest.reps) and last.weight <= s[1].weight:
+            deload = max(Decimal(0), min(_round_plate(last.weight * DELOAD), last.weight - Decimal("2.5")))
+            lighter = f"Try a lighter week at {plain_weight(deload)} lb" if deload else "Try an easier week with fewer reps"
             alts = alternatives(hist.library_id) if hist.library_id else []
             swap = f", or swap in {EXERCISES[alts[0]]['name']} for a few weeks" if alts else ""
             return {"kind": "stalled", "title": f"{hist.name} has stalled",
-                    "detail": f"No progress in your last {STALL_SESSIONS} sessions. Try a lighter week at "
-                              f"{deload:g} lb{swap}.",
+                    "detail": f"No progress in your last {STALL_SESSIONS} sessions. {lighter}{swap}.",
                     "next_weight": deload}
 
     if len(s) >= 2:
@@ -112,15 +133,15 @@ def tip_for(hist: ExerciseHistory):
         if last.weight == prev.weight and last.reps >= TOP_OF_RANGE_REPS and prev.reps >= TOP_OF_RANGE_REPS:
             nxt = last.weight + inc
             return {"kind": "add", "title": f"Add {inc:g} lb to {hist.name}",
-                    "detail": f"You hit {last.reps} reps at {last.weight:g} lb twice in a row. Go for {nxt:g} lb next time.",
+                    "detail": f"You hit {last.reps} reps at {plain_weight(last.weight)} lb twice in a row. Go for {plain_weight(nxt)} lb next time.",
                     "next_weight": nxt}
         if last.weight > prev.weight:
             return {"kind": "up", "title": f"{hist.name} is moving",
-                    "detail": f"Up {last.weight - prev.weight:g} lb since your previous session. Stay at {last.weight:g} lb "
+                    "detail": f"Up {plain_weight(last.weight - prev.weight)} lb since your previous session. Stay at {plain_weight(last.weight)} lb "
                               f"until you can do {TOP_OF_RANGE_REPS} reps.",
                     "next_weight": last.weight}
     return {"kind": "keep", "title": f"Keep building {hist.name}",
-            "detail": f"Last time: {last.weight:g} lb x {last.reps}. Try for one more rep at the same weight.",
+            "detail": f"Last time: {plain_weight(last.weight)} lb x {last.reps}. Try for one more rep at the same weight.",
             "next_weight": last.weight}
 
 
@@ -186,20 +207,17 @@ def weekly_volume(entries, today):
     sets = {g: 0.0 for g in GROUPS}
     days = {g: set() for g in GROUPS}
     for e in entries:
-        day = timezone.localtime(e.logged_at).date() if timezone.is_aware(e.logged_at) else e.logged_at.date()
+        day = local_day(e.logged_at)
         if day < since:
             continue
         ex_id = match_exercise(e.exercise.name)
         if not ex_id:
             continue
-        ex = EXERCISES[ex_id]
         n = len(e.working_sets())
         if not n:
             continue
-        sets[ex["primary"]] += n
-        days[ex["primary"]].add(day)
-        for g in ex["secondary"]:
-            sets[g] += n * 0.5
+        for g, share in muscle_shares(ex_id):
+            sets[g] += n * share
             days[g].add(day)
     return {g: {"label": GROUPS[g], "sets": round(sets[g], 1), "days": len(days[g])} for g in GROUPS}
 
@@ -216,7 +234,7 @@ def plan_for_day(day, histories):
             "equipment": EXERCISES[ex_id]["equipment"], "primary": GROUPS[EXERCISES[ex_id]["primary"]],
             "suggested_weight": w,
             "note": (t["title"] if t and t["kind"] in ("add", "stalled") else
-                     f"Last: {hist.last.weight:g} lb x {hist.last.reps}" if hist and hist.last else "New for you"),
+                     f"Last: {plain_weight(hist.last.weight)} lb x {hist.last.reps}" if hist and hist.last else "New for you"),
         })
     return rows
 
@@ -245,6 +263,7 @@ def fetch_videos(query, cache_model):
     fresh = cached and cached.fetched_at > timezone.now() - dt.timedelta(days=CACHE_DAYS)
     if fresh or not key:
         return (cached.results if cached else []), fallback
+    r = None
     try:
         with httpx.Client(timeout=httpx.Timeout(8.0, connect=4.0)) as c:
             r = c.get(YT_SEARCH, params={
@@ -259,7 +278,8 @@ def fetch_videos(query, cache_model):
             "thumb": (it["snippet"]["thumbnails"].get("medium") or it["snippet"]["thumbnails"]["default"])["url"],
         } for it in r.json().get("items", []) if it.get("id", {}).get("videoId")]
     except (httpx.HTTPError, KeyError, ValueError) as e:
-        log.warning("YouTube search failed: %s", e)
+        # Not str(e): an httpx status error includes the address, and the address includes the key
+        log.warning("YouTube search failed: %s %s", type(e).__name__, r.status_code if r is not None else "")
         return (cached.results if cached else []), fallback
     cache_model.objects.update_or_create(query=query, defaults={"results": videos})
     return videos, fallback

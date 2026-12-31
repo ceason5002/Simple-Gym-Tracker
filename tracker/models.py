@@ -3,6 +3,8 @@ from itertools import groupby
 from django.db import models, transaction
 from django.contrib.auth.models import User
 
+from .formatting import plain_weight
+
 SPLITS = [
     ("upper", "Upper"), ("lower", "Lower"), ("push", "Push"), ("pull", "Pull"), ("legs", "Legs"), ("chest", "Chest"),
     ("back", "Back"), ("shoulders", "Shoulders"), ("arms", "Arms"), ("full_body", "Full body"),
@@ -104,8 +106,7 @@ class LiftSet(models.Model):
 
     @property
     def weight_text(self):
-        """Weight without padding zeros: 450.00 -> "450", 132.50 -> "132.5"."""
-        return f"{self.weight.normalize():f}"
+        return plain_weight(self.weight)
 
 class ManualMax(models.Model):
     """A best lift the user typed in, for example from before they used the app. Logged lifts are never stored here."""

@@ -1,11 +1,11 @@
 import datetime as dt
-import json
 import re
 from decimal import Decimal, InvalidOperation
 
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db.models import Sum
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -13,10 +13,12 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from . import nutrition
+from .formatting import short_date
+from .json_api import error, read_body
 from .models import FoodLogEntry, NutritionProfile, SavedFood, WaterLog
 
 MEALS = [m for m, _ in FoodLogEntry.MEAL_CHOICES]
-BARCODE_RE = re.compile(r"^\d{6,14}$")
+BARCODE_RE = re.compile(r"[0-9]{6,14}")
 
 
 # ---------------------------------------------------------------------------
@@ -76,24 +78,6 @@ def _clean_food(data):
     }
 
 
-def _body(request):
-    """The request's JSON object. Raises ValueError (send it back as a 400) for anything else."""
-    try:
-        data = json.loads(request.body or b"{}")
-        json.dumps(data, ensure_ascii=False).encode()    # rejects broken Unicode the database can't store
-        if "\\u0000" in json.dumps(data):                # nor can Postgres store a null character
-            raise ValueError
-    except (ValueError, RecursionError):
-        raise ValueError("Bad request.")
-    if not isinstance(data, dict):
-        raise ValueError("Bad request.")
-    return data
-
-
-def _bad(msg, status=400):
-    return JsonResponse({"error": msg}, status=status)
-
-
 def _saved_dict(f):
     return {
         "id": f.id, "name": f.name, "brand": f.brand, "barcode": f.barcode, "serving_desc": f.serving_desc,
@@ -124,7 +108,7 @@ def _day_payload(user, date):
         "date": date.isoformat(),
         "is_today": date == today,
         "label": "Today" if date == today else "Yesterday" if date == today - dt.timedelta(days=1)
-                 else date.strftime("%a, %b %-d"),
+                 else f"{date:%a}, {short_date(date)}",
         "targets": targets.as_dict(),
         "totals": {k: round(v, 1) for k, v in totals.items()},
         "water_oz": float(water),
@@ -146,6 +130,12 @@ def nutrition_dashboard(request):
     })
 
 
+# Sanity limits, checked on the server. Wide enough for real people; they catch typos such as cm typed as inches.
+OVERRIDES = {"calorie_override": 10000, "protein_override": 1000, "carbs_override": 2000, "fat_override": 1000,
+             "water_override_oz": 1000}
+LIMITS = {"age": (13, 100), "height_in": (36, 96), "weight_lb": (50, 1000), **{f: (1, top) for f, top in OVERRIDES.items()}}
+
+
 class NutritionProfileForm(forms.ModelForm):
     class Meta:
         model = NutritionProfile
@@ -161,8 +151,10 @@ class NutritionProfileForm(forms.ModelForm):
         super().__init__(*a, **kw)
         self.fields["sex"].choices = NutritionProfile.SEX_CHOICES
         self.fields["sex"].required = False
-        self.fields["age"].widget.attrs.update(min=13, max=100)
-        for f in ("calorie_override", "protein_override", "carbs_override", "fat_override", "water_override_oz"):
+        for f, (low, high) in LIMITS.items():
+            self.fields[f].validators += [MinValueValidator(low), MaxValueValidator(high)]
+            self.fields[f].widget.attrs.update(min=low, max=high)
+        for f in OVERRIDES:
             self.fields[f].widget.attrs["placeholder"] = "Auto"
 
 
@@ -174,7 +166,7 @@ def nutrition_settings(request):
         form.save()
         messages.success(request, "Nutrition goals updated.")
         return redirect("nutrition")
-    preview = nutrition.compute_targets(form.instance if form.is_bound and form.is_valid() else profile)
+    preview = nutrition.compute_targets(profile)
     return render(request, "nutrition/settings.html", {"form": form, "targets": preview})
 
 
@@ -191,7 +183,7 @@ def api_day(request):
 @login_required
 @require_GET
 def api_search(request):
-    q = (request.GET.get("q") or "").strip()[:80]
+    q = (request.GET.get("q") or "").replace("\0", "").strip()[:80]
     if len(q) < 2:
         return JsonResponse({"results": [], "saved": []})
     saved = [_saved_dict(f) for f in request.user.saved_foods.filter(name__icontains=q)[:5]]
@@ -205,17 +197,17 @@ def api_search(request):
 @login_required
 @require_GET
 def api_barcode(request, code):
-    if not BARCODE_RE.match(code):
-        return _bad("That doesn't look like a barcode.")
+    if not BARCODE_RE.fullmatch(code):
+        return error("That doesn't look like a barcode.")
     saved = request.user.saved_foods.filter(barcode=code).first()
     if saved:
         return JsonResponse({"food": _saved_dict(saved)})
     try:
         food = nutrition.lookup_barcode(code)
     except nutrition.FoodLookupError:
-        return _bad("The food databases couldn't be reached. Try again in a moment.", 502)
+        return error("The food databases couldn't be reached. Try again in a moment.", 502)
     if not food:
-        return _bad("No match for this barcode. Try searching by name or add it manually.", 404)
+        return error("No match for this barcode. Try searching by name or add it manually.", 404)
     return JsonResponse({"food": food})
 
 
@@ -223,12 +215,12 @@ def api_barcode(request, code):
 @require_POST
 def api_log_add(request):
     try:
-        data = _body(request)
+        data = read_body(request)
         food = _clean_food(data.get("food"))
         servings = _dec(data.get("servings", 1), lo=Decimal("0.01"), hi=Decimal("100"))
         date = _post_date(data.get("date"))
     except ValueError as e:
-        return _bad(str(e))
+        return error(str(e))
     meal = data.get("meal") if data.get("meal") in MEALS else "snack"
     FoodLogEntry.objects.create(
         user=request.user, date=date, meal=meal, servings=servings,
@@ -250,9 +242,9 @@ def api_log_delete(request, entry_id):
 @require_POST
 def api_saved_add(request):
     try:
-        food = _clean_food(_body(request).get("food"))
+        food = _clean_food(read_body(request).get("food"))
     except ValueError as e:
-        return _bad(str(e))
+        return error(str(e))
     existing = request.user.saved_foods.filter(
         name=food["name"], brand=food["brand"], serving_desc=food["serving_desc"]).first()
     if existing:
@@ -278,11 +270,11 @@ def api_saved_delete(request, food_id):
 @require_POST
 def api_water_add(request):
     try:
-        data = _body(request)
+        data = read_body(request)
         oz = _dec(data.get("oz", 8), lo=Decimal("0.5"), hi=Decimal("200"))
         date = _post_date(data.get("date"))
     except ValueError as e:
-        return _bad(str(e))
+        return error(str(e))
     WaterLog.objects.create(user=request.user, date=date, amount_oz=oz)
     return JsonResponse(_day_payload(request.user, date))
 
@@ -291,9 +283,9 @@ def api_water_add(request):
 @require_POST
 def api_water_undo(request):
     try:
-        date = _post_date(_body(request).get("date"))
+        date = _post_date(read_body(request).get("date"))
     except ValueError as e:
-        return _bad(str(e))
+        return error(str(e))
     last = WaterLog.objects.filter(user=request.user, date=date).order_by("-created_at", "-id").first()
     if last:
         last.delete()
