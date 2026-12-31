@@ -38,6 +38,8 @@ tracker/
   database.py        reads DATABASE_URL; turns on row-level security so Supabase's public API sees nothing
   login_limit.py     login rate limit: auth backend + signals, covers the login page and /admin/
   timezones.py       middleware that switches to the user's saved time zone; list of valid names
+  formatting.py      weights and dates as text (plain_weight, short_date)
+  json_api.py        reads a JSON body and returns errors, for every JSON endpoint
   theme.py           preset themes, custom-theme validation (hex + contrast), token building
   nutrition.py       NutrientAI logic: targets (TDEE), USDA + Open Food Facts lookups
   nutrition_views.py NutrientAI pages + JSON API
@@ -160,6 +162,7 @@ python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on d
 
 ## How to work with Chris
 
+- Use the `/software-developer` skill as the standard for good code when building, reviewing or debugging (Chris, 2026-12-31).
 - Work in phases. After each phase: stop, summarize what changed (files + why), list decisions
   that need him, and wait for a go-ahead.
 - Do discovery (read-only) before changing anything non-trivial.
@@ -182,6 +185,7 @@ python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on d
 
 Keep this list current. Remove items when resolved.
 
+- PAUSED (2026-12-31): backend review and automatic tests. Read `docs/claude/in-progress.md` before continuing.
 - The remote branch `origin/claude/project-thread-nqag38` (commit `e53c962`, the original chat) is now
   merged via `vitality` (PR #1) and can be deleted.
 - The coach was verified live on 2026-12-18 (guest question answered by Groq). The fuller manual test
