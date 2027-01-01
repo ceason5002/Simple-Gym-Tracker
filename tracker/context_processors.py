@@ -1,4 +1,4 @@
-from . import drafts
+from . import drafts, patch_notes
 from .theme import THEMES, build_custom
 
 
@@ -15,3 +15,9 @@ def theme_vars(request):
 def drafts_shown(request):
     """Which reviewed (or, on a development computer, draft) sections to link to."""
     return {"show": {name: drafts.shown(name) for name in drafts.REVIEWED}}
+
+
+def release(request):
+    """The newest version for the footer, and whether its patch notes should open by themselves."""
+    user = request.user
+    return {"release": patch_notes.current(), "release_is_news": user.is_authenticated and patch_notes.is_news_for(user)}

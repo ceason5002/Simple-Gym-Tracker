@@ -1,0 +1,14 @@
+{% load static %}
+{# The version at the bottom of every page, and the notes for it. Expects `release` and `release_is_news` (context_processors). #}
+<footer class="app-foot">
+  <button type="button" class="version-btn" id="notes-open" aria-haspopup="dialog">Vitality V.{{ release.version }} &middot; What's new</button>
+</footer>
+<dialog class="notes" id="patch-notes" aria-labelledby="notes-title" data-seen-key="vitality-notes-seen-{{ user.id }}" data-version="{{ release.version }}"{% if release_is_news %} data-news{% endif %}>
+  <h2 id="notes-title" tabindex="-1" autofocus>What's new in Vitality</h2>
+  <ul>{% for title, text in release.notes %}
+    <li><strong>{{ title }}</strong><span>{{ text }}</span></li>{% endfor %}
+  </ul>
+  <form method="dialog"><button type="submit">Got it</button></form>
+  <p class="notes-version">V.{{ release.version }} &middot; {{ release.date|date:"F j, Y" }}</p>
+</dialog>
+<script src="{% static 'patch-notes.js' %}" defer></script>

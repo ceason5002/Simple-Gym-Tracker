@@ -49,6 +49,8 @@
   {% endif %}
 
   {% block content %}{% endblock %}
+
+  {% if user.is_authenticated %}{% include "_patch_notes.html" %}{% endif %}
 </div>
 
 {% block coach %}{% if user.is_authenticated %}{% include "_coach_chat.html" %}{% endif %}{% endblock %}

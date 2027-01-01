@@ -1,4 +1,5 @@
 import contextlib
+import datetime
 import io
 import itertools
 import json
@@ -23,9 +24,10 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import escape
 
 from . import (coach, database, dbcopy, drafts, education, evidence, lift_stats, login_limit, meal_plans, nutrition,
-               splits, streaks, workout_library)
+               patch_notes, splits, streaks, workout_library)
 from .management.commands import backup_data
 from .models import FoodLogEntry, NutritionProfile, Profile, SavedFood, WaterLog
 
@@ -2135,3 +2137,38 @@ class AccountTests(TestCase):
             self.client.logout()
             r = self.client.post(f"{reverse('login')}?{urlencode({'next': bad})}", login)
             self.assertRedirects(r, reverse("dashboard"))
+
+
+@override_settings(STORAGES={"staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}})
+class PatchNotesTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("t", password="x")
+
+    def joined(self, days_after_release):
+        day = patch_notes.current()["date"] + datetime.timedelta(days=days_after_release)
+        self.user.date_joined = datetime.datetime(day.year, day.month, day.day, 12, tzinfo=datetime.timezone.utc)
+        self.user.save()
+        self.client.force_login(self.user)
+        return self.client.get(reverse("dashboard"))
+
+    def test_existing_user_gets_every_note_and_the_version(self):
+        r = self.joined(-1)
+        self.assertContains(r, "data-news")
+        self.assertContains(r, f"Vitality V.{patch_notes.current()['version']}")
+        for title, text in patch_notes.current()["notes"]:
+            self.assertContains(r, title)
+            self.assertContains(r, escape(text))
+
+    def test_new_account_is_not_told_what_changed(self):
+        r = self.joined(0)
+        self.assertNotContains(r, "data-news")
+        self.assertContains(r, "patch-notes")        # still there from the footer
+
+    def test_guests_see_no_notes(self):
+        self.client.logout()
+        for name in ("home", "login"):
+            self.assertNotContains(self.client.get(reverse(name)), "patch-notes")
+
+    def test_versions_are_unique_and_newest_first(self):
+        versions = [tuple(map(int, r["version"].split("."))) for r in patch_notes.RELEASES]
+        self.assertEqual(versions, sorted(set(versions), reverse=True))

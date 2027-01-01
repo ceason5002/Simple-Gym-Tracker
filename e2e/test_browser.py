@@ -5,6 +5,7 @@
 Uses the Google Chrome already on this computer. Set E2E_SHOW=1 to watch it. Every test also fails on a JavaScript error,
 on a failed request to the app, and on a page that scrolls sideways.
 """
+import datetime
 import os
 import re
 
@@ -98,6 +99,24 @@ class AccountTests(BrowserCase):
         expect(p.get_by_role("link", name="Login").first).to_be_visible()
         p.goto("/dashboard/")
         expect(p).to_have_url(re.compile(r"/login/\?next=/dashboard/"))
+
+    def test_patch_notes_open_once_then_only_from_the_footer(self):
+        p = self.page
+        user = self.log_in()
+        expect(p.get_by_role("dialog", name="What's new")).to_be_hidden()        # a new account has nothing to catch up on
+        User.objects.filter(id=user.id).update(date_joined=datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc))
+        p.goto("/dashboard/")
+        notes = p.get_by_role("dialog", name="What's new")
+        expect(notes).to_be_visible()
+        notes.get_by_role("button", name="Got it").click()
+        expect(notes).to_be_hidden()
+        p.goto("/nutrition/")
+        expect(p.get_by_role("heading").first).to_be_visible()
+        expect(notes).to_be_hidden()
+        p.get_by_role("button", name="What's new").click()
+        expect(notes).to_be_visible()
+        p.keyboard.press("Escape")
+        expect(notes).to_be_hidden()
 
     def test_every_page_loads_cleanly(self):
         user = self.log_in()

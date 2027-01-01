@@ -53,6 +53,7 @@ tracker/
   streaks.py         weekly training streak against Profile.weekly_target (computed, never stored)
   muscle_map.py      sets per muscle and estimated fatigue for one day of a workout
   drafts.py          REVIEWED switches: content shown only on a development computer until Chris approves it
+  patch_notes.py     RELEASES: the version in the footer and its "What's new" pop-up
   education.py       basics by goal; every point names a study in evidence.py
   meal_plans.py      sample days sized to the user's targets, from USDA food values
   learn_views.py     basics by goal and sample meal plan pages
@@ -74,11 +75,11 @@ tracker/
   urls.py            every route
 templates/           base.html + page templates + partials (_exercise_row.html, _video_sheet.html, _coach_chat.html,
                      _set_rows.html, _set_row.html, _lift_rows.html, _lift_errors.html, _calendar.html, _trend_chart.html, _record_facts.html,
-                     _workout_tile.html, _one_rep_max_note.html, _streak.html, _body_map.html, _draft_note.html), 404.html
+                     _workout_tile.html, _one_rep_max_note.html, _streak.html, _body_map.html, _draft_note.html, _patch_notes.html), 404.html
   nutrition/         dashboard.html, settings.html, meal_plan.html
 static/              styles.css, per-feature css/js (nutrition.*, nutrition-settings.css,
                      suggestions.*, theme.*, coach.*, landing.css, dumbbell.js,
-                     stepper.js, set-rows.js, lifts.css, trend.js, learn.css, muscles.css), favicon.svg + favicon.png
+                     stepper.js, set-rows.js, patch-notes.js, lifts.css, trend.js, learn.css, muscles.css), favicon.svg + favicon.png
 docs/coach_knowledge/  coach knowledge docs (markdown, split by "## " heading)
 DEPLOY_PYTHONANYWHERE.md   fallback hosting guide
 DEPLOY_VERCEL.md     guide for the live site (Vercel + Supabase); vercel.json picks the region next to the database
@@ -147,6 +148,8 @@ python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on d
   them; approving is changing that section to `True`, or moving one program from `DRAFT_PROGRAMS` to `PROGRAMS`.
 - **In the coach's tips, "add weight" beats "stalled"** (Chris, 2026-12-31): 8 reps at the same weight twice in a row means add
   weight, however many sessions it was repeated. Going back up after a lighter week comes before both.
+- **Every release to the live site gets a version.** Add it to the top of `patch_notes.RELEASES` with one plain sentence per
+  change, and show Chris the wording before pushing (Chris, 2027-01-01). The pop-up opens once per person per version on each device.
 - **Weeks start on Monday** everywhere the app counts training days.
 - **Changes only happen on POST.** That includes logging out.
 - **Validate on the server** with explicit ranges and max lengths, even when the front end validates too.
@@ -218,12 +221,9 @@ Keep this list current. Remove items when resolved.
 - Live since 2026-12-26 on Vercel (`vitality-lifts.vercel.app`; `simple-gym-tracker-pearl.vercel.app` also works) with
   Supabase. Vercel publishes the `v2` branch, so pushing `v2` updates the live site. PythonAnywhere is a fallback copy.
 - The Vercel variables also apply to Preview, so don't push other branches until Chris unticks Preview.
-- UNFINISHED (checked 2026-12-31): Vercel's `DATABASE_URL` is still the bad value from 2026-12-29, so every build fails (five so far).
-  The live site runs the 2026-12-28 build with the old password and could lose its database at any time. Steps, in this order:
-  1. Chris: back up Supabase, apply migration 0012, and save the new address in Vercel (Production only, no `[ ]`).
-  2. Straight after, with Chris's OK: push `backend-review-and-tests` to `v2` (a fast-forward). That publishes phases 3 to 5 and the
-     backend fixes. Between 0012 and this push, new sign-ups fail on the live site, so don't leave a gap.
-  3. Check the build is Ready, the public pages load, and a made-up login gets "Invalid username or password".
+- UNFINISHED (2027-01-01): the live database is backed up, has migration 0012, and login works again. The live site still runs the old
+  code (`6f89417`), so new sign-ups fail until `backend-review-and-tests` is pushed to `v2` (a fast-forward). That publishes V.1.2.
+  Chris wants to approve the patch notes wording first. Then check the build is Ready, `/learn/` loads, and sign-up works.
 - The "add weight beats stalled" change (`442f1b9`) passed every check on SQLite. It was not rerun on Postgres, because it doesn't touch the database.
 - Backups are in `~/ACTIVE/Vitality backups` since the folders moved; `backup_data` still defaults to `~/Vitality backups`, so pass `--folder`.
 - Chris approved all four new programs, the basics-by-goal page and the sample meal plans on 2026-12-29. Nothing waits for review.

@@ -70,6 +70,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "tracker.context_processors.theme_vars",
                 "tracker.context_processors.drafts_shown",
+                "tracker.context_processors.release",
             ],
         },
     },
