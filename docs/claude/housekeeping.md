@@ -27,7 +27,9 @@ unless Chris asks (see `playbooks/rename-to-vitality.md`).
 ## Project map
 
 ```
-config/              settings.py, urls.py (includes tracker.urls), wsgi.py
+config/              settings.py, test_settings.py (used by check.py), urls.py (includes tracker.urls), wsgi.py
+e2e/                 end-to-end tests: a real Chrome clicking through the app at phone size
+check.py             every check in one command; .github/workflows/checks.yml runs it on each pull request
 tracker/
   models.py          Workout, Exercise, LiftEntry + LiftSet, Profile, nutrition models, PlannedExercise, VideoCache,
                      ManualMax
@@ -67,7 +69,8 @@ tracker/
   management/commands/backup_data.py        saves the live database as a dated, verified SQLite file on the Mac
   management/commands/import_sqlite.py      copies a SQLite file into an empty Postgres and verifies every row
   context_processors.py theme_vars (injects theme CSS tokens), show (which reviewed sections to link to)
-  tests.py           all tests
+  tests.py           unit tests, one feature at a time
+  test_integration.py  several features together, following a person over some days
   urls.py            every route
 templates/           base.html + page templates + partials (_exercise_row.html, _video_sheet.html, _coach_chat.html,
                      _set_rows.html, _set_row.html, _lift_rows.html, _lift_errors.html, _calendar.html, _trend_chart.html, _record_facts.html,
@@ -116,6 +119,8 @@ python manage.py makemigrations tracker
 python manage.py migrate
 python manage.py runserver
 python manage.py test tracker
+python -m pip install -r requirements-dev.txt   # once, for check.py
+python check.py                     # every check: lint, migrations, unit, integration and end-to-end tests
 python manage.py createcachetable   # once per database (rate limits use the database cache)
 python manage.py backup_data        # verified copy of the live database; run weekly and before each release
 python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on deploy
@@ -152,7 +157,13 @@ python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on d
 
 ## Tests
 
-- All tests are in `tracker/tests.py`. Run `python manage.py test tracker` before saying a task is done.
+- **Run `python check.py` at the end of every phase, and before a pull request is opened or merged.** About 20 seconds. Don't
+  call a phase done, or open or merge a PR, while it fails. GitHub runs it on every PR too, on SQLite and Postgres.
+- Unit tests go in `tracker/tests.py`. A feature that touches others also gets a step in `tracker/test_integration.py`, and a
+  new page or a new kind of click gets one in `e2e/test_browser.py`.
+- The end-to-end tests need Google Chrome. `E2E_SHOW=1` shows the browser. They don't cover the 3D dumbbell or the camera
+  barcode scanner. They fail on JavaScript errors, failed requests and sideways scrolling.
+- `check.py` refuses to run against a remote database. For Postgres, point `DATABASE_URL` at one on this computer.
 - Tests that render pages use
   `@override_settings(STORAGES={"staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}})`
   so they don't need `collectstatic`.
@@ -173,7 +184,7 @@ python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on d
 
 ## Definition of done
 
-- [ ] `python manage.py test tracker` passes
+- [ ] `python check.py` passes
 - [ ] New migrations created and included
 - [ ] No secrets in code; new env vars documented (table above + deploy guide)
 - [ ] New routes are in `tracker/urls.py` with a `name=`
@@ -185,7 +196,12 @@ python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on d
 
 Keep this list current. Remove items when resolved.
 
-- PAUSED (2026-12-31): backend review and automatic tests. Read `docs/claude/in-progress.md` before continuing.
+- Coach rule to settle (Chris): three sessions at the same weight for 8 reps reads as "stalled, go lighter", but 8 reps twice
+  means "add weight". Suggested: add weight wins.
+- A workout page lists only its newest 50 lifts and doesn't say so.
+- The GitHub checks start working once the workflow is pushed. Blocking a merge on failure also needs a branch protection rule.
+- On Chris's Mac the project folder moved, so `.venv/bin/activate` and `.venv/bin/pip` point at the old place. Use `.venv/bin/python` and
+  `.venv/bin/python -m pip`, or rebuild `.venv`.
 - The remote branch `origin/claude/project-thread-nqag38` (commit `e53c962`, the original chat) is now
   merged via `vitality` (PR #1) and can be deleted.
 - The coach was verified live on 2026-12-18 (guest question answered by Groq). The fuller manual test
