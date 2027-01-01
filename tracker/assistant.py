@@ -103,7 +103,8 @@ def library_docs():
              "rep at the same weight as last time (double progression)."),
         _doc("What to do when a lift stalls (plateau, deload)",
              f"A lift is stalled when your newest session is no better than the one {stall} sessions ago (same "
-             f"weight, no extra reps). Fix: a lighter week at about {float(deload) * 100:g}% of your working weight, "
+             f"weight, no extra reps). If you got {top} or more reps in both of your last two sessions, it isn't a stall: "
+             f"add weight. Fix for a stall: a lighter week at about {float(deload) * 100:g}% of your working weight, "
              "rounded to the nearest 2.5 lb, or swap in another exercise for the same muscle for a few weeks."),
         _doc("Which workout day to do next",
              "The Suggested page picks the program day whose main muscle group has rested the longest. Muscles you "

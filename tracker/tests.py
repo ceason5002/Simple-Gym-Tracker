@@ -2032,8 +2032,17 @@ class LighterWeekTests(TestCase):
     def test_a_plain_decline_is_still_a_stall(self):
         self.assertEqual(self.tip((100, 5), (95, 5), (90, 5))["kind"], "stalled")
 
+    def test_enough_reps_means_add_weight_however_often_it_was_repeated(self):
+        for sessions in (3, 5):
+            t = self.tip(*[(100, 8)] * sessions)
+            self.assertEqual((t["kind"], t["next_weight"]), ("add", 105))
+        self.assertEqual(self.tip((100, 10), (100, 9), (100, 8))["kind"], "add")
+        self.assertEqual(self.tip((100, 8), (100, 8), (100, 7))["kind"], "stalled")       # 8 reps only counts twice in a row
+        lighter = self.tip((100, 5), (100, 5), (100, 5), (90, 8), (90, 8))                # a lighter week still goes back up
+        self.assertEqual(lighter["next_weight"], 100)
+
     def test_bodyweight_and_very_light_lifts(self):
-        t = self.tip((0, 8), (0, 8), (0, 8), name="Pull-up")
+        t = self.tip((0, 6), (0, 6), (0, 6), name="Pull-up")
         self.assertIn("fewer reps", t["detail"])
         self.assertNotIn("0 lb", t["detail"])
         self.assertLess(self.tip((5, 5), (5, 5), (5, 5))["next_weight"], 5)

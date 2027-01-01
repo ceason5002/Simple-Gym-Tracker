@@ -22,6 +22,9 @@ up, then weight goes up and reps drop back, and the cycle repeats.
 
 ## When a lift stalls
 
+If you got 8 or more reps at the same weight in both of your last two sessions, that isn't a stall:
+it's time to add weight.
+
 Vitality calls a lift stalled when your newest session is no better than the one three sessions
 earlier: same weight and no extra reps. Two common fixes:
 

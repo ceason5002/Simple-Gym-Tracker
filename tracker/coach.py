@@ -115,6 +115,15 @@ def tip_for(hist: ExerciseHistory):
                           f"{back_to.reps} reps.",
                 "next_weight": back_to.weight}
 
+    # Before the stall check: repeating a weight for enough reps means it is time for more, not less
+    if len(s) >= 2:
+        prev = s[1]
+        if last.weight == prev.weight and last.reps >= TOP_OF_RANGE_REPS and prev.reps >= TOP_OF_RANGE_REPS:
+            nxt = last.weight + inc
+            return {"kind": "add", "title": f"Add {inc:g} lb to {hist.name}",
+                    "detail": f"You hit {last.reps} reps at {plain_weight(last.weight)} lb twice in a row. Go for {plain_weight(nxt)} lb next time.",
+                    "next_weight": nxt}
+
     # Stalled: the newest session is no better than the oldest of the last few (same weight, no extra reps), and the
     # weight isn't on its way back up from a lighter week
     if len(s) >= STALL_SESSIONS:
@@ -129,12 +138,6 @@ def tip_for(hist: ExerciseHistory):
                     "next_weight": deload}
 
     if len(s) >= 2:
-        prev = s[1]
-        if last.weight == prev.weight and last.reps >= TOP_OF_RANGE_REPS and prev.reps >= TOP_OF_RANGE_REPS:
-            nxt = last.weight + inc
-            return {"kind": "add", "title": f"Add {inc:g} lb to {hist.name}",
-                    "detail": f"You hit {last.reps} reps at {plain_weight(last.weight)} lb twice in a row. Go for {plain_weight(nxt)} lb next time.",
-                    "next_weight": nxt}
         if last.weight > prev.weight:
             return {"kind": "up", "title": f"{hist.name} is moving",
                     "detail": f"Up {plain_weight(last.weight - prev.weight)} lb since your previous session. Stay at {plain_weight(last.weight)} lb "

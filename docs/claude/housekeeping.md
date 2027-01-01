@@ -145,6 +145,8 @@ python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on d
   Group exercises for records with `workout_library.exact_key()`; `match_exercise()` is looser and is for suggestions.
 - **New advice waits for review.** Programs, education and meal plans sit behind `drafts.REVIEWED`. Only Chris approves
   them; approving is changing that section to `True`, or moving one program from `DRAFT_PROGRAMS` to `PROGRAMS`.
+- **In the coach's tips, "add weight" beats "stalled"** (Chris, 2026-12-31): 8 reps at the same weight twice in a row means add
+  weight, however many sessions it was repeated. Going back up after a lighter week comes before both.
 - **Weeks start on Monday** everywhere the app counts training days.
 - **Changes only happen on POST.** That includes logging out.
 - **Validate on the server** with explicit ranges and max lengths, even when the front end validates too.
@@ -196,8 +198,6 @@ python manage.py ingest_knowledge   # after editing docs/coach_knowledge or on d
 
 Keep this list current. Remove items when resolved.
 
-- Coach rule to settle (Chris): three sessions at the same weight for 8 reps reads as "stalled, go lighter", but 8 reps twice
-  means "add weight". Suggested: add weight wins.
 - A workout page lists only its newest 50 lifts and doesn't say so.
 - The GitHub checks start working once the workflow is pushed. Blocking a merge on failure also needs a branch protection rule.
 - On Chris's Mac the project folder moved, so `.venv/bin/activate` and `.venv/bin/pip` point at the old place. Use `.venv/bin/python` and
