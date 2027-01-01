@@ -1,3 +1,5 @@
+from importlib import import_module
+
 from django.apps import AppConfig
 
 
@@ -6,5 +8,5 @@ class TrackerConfig(AppConfig):
     name = 'tracker'
 
     def ready(self):
-        import tracker.signals
-        import tracker.login_limit
+        for receivers in ("signals", "login_limit"):        # importing them connects their signal handlers
+            import_module(f"tracker.{receivers}")

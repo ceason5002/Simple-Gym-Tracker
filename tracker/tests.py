@@ -24,7 +24,7 @@ from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from . import (coach, database, dbcopy, drafts, education, evidence, lift_stats, login_limit, meal_plans, muscle_map, nutrition,
+from . import (coach, database, dbcopy, drafts, education, evidence, lift_stats, login_limit, meal_plans, nutrition,
                splits, streaks, workout_library)
 from .management.commands import backup_data
 from .models import FoodLogEntry, NutritionProfile, Profile, SavedFood, WaterLog
@@ -264,8 +264,8 @@ class CustomThemeViewTests(TestCase):
 
 import datetime as _dt
 from types import SimpleNamespace as _NS
-from . import coach, workout_library as lib, evidence
-from .models import KnowledgeChunk, ManualMax, Workout, Exercise, LiftEntry, LiftSet, PlannedExercise, VideoCache
+from . import workout_library as lib
+from .models import KnowledgeChunk, ManualMax, Workout, Exercise, LiftEntry, LiftSet, VideoCache
 
 
 def same_sets(weight, reps, n=3):

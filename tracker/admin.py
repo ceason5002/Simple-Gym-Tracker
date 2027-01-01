@@ -1,3 +1,1 @@
-from django.contrib import admin
-
-# Register your models here.
+"""No models are registered: the admin is only used for accounts."""
