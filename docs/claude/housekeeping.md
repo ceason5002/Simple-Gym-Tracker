@@ -218,10 +218,14 @@ Keep this list current. Remove items when resolved.
 - Live since 2026-12-26 on Vercel (`vitality-lifts.vercel.app`; `simple-gym-tracker-pearl.vercel.app` also works) with
   Supabase. Vercel publishes the `v2` branch, so pushing `v2` updates the live site. PythonAnywhere is a fallback copy.
 - The Vercel variables also apply to Preview, so don't push other branches until Chris unticks Preview.
-- UNFINISHED (2026-12-29): the Supabase password was reset, but `DATABASE_URL` in Vercel was saved with square brackets
-  in it, so every new build fails. The live site still runs the 2026-12-28 build with the old password and could lose its
-  database at any time. Fix: save the full address with no `[ ]`, then redeploy. Don't push `v2` until then.
-- Phases 3 to 5 are built locally and not pushed. Migration 0012 (`weekly_target`) must be applied to Supabase before `v2` is pushed.
+- UNFINISHED (checked 2026-12-31): Vercel's `DATABASE_URL` is still the bad value from 2026-12-29, so every build fails (five so far).
+  The live site runs the 2026-12-28 build with the old password and could lose its database at any time. Steps, in this order:
+  1. Chris: back up Supabase, apply migration 0012, and save the new address in Vercel (Production only, no `[ ]`).
+  2. Straight after, with Chris's OK: push `backend-review-and-tests` to `v2` (a fast-forward). That publishes phases 3 to 5 and the
+     backend fixes. Between 0012 and this push, new sign-ups fail on the live site, so don't leave a gap.
+  3. Check the build is Ready, the public pages load, and a made-up login gets "Invalid username or password".
+- The "add weight beats stalled" change (`442f1b9`) passed every check on SQLite. It was not rerun on Postgres, because it doesn't touch the database.
+- Backups are in `~/ACTIVE/Vitality backups` since the folders moved; `backup_data` still defaults to `~/Vitality backups`, so pass `--folder`.
 - Chris approved all four new programs, the basics-by-goal page and the sample meal plans on 2026-12-29. Nothing waits for review.
 - `STUDIES["frequency"]` (2016) says training a muscle twice a week beats once. The same authors' 2019 update
   (PubMed 30558493, 25 studies) found no meaningful difference when total sets are equal. Chris to decide on the wording.
