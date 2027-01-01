@@ -1,0 +1,4 @@
+# Only for running check.py on a computer or in GitHub Actions. The live site installs requirements.txt alone.
+-r requirements.txt
+playwright==1.66.1
+pyflakes==4.1.0
